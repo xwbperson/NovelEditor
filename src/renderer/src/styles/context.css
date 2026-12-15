@@ -1,0 +1,283 @@
+.context-pane {
+  grid-area: context;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+}
+
+.context-panel {
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.context-panel-header {
+  min-height: 48px;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--nw-border);
+}
+
+.context-loading {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+}
+
+.context-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 12px;
+}
+
+.context-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--nw-border);
+}
+
+.context-section:last-child {
+  border-bottom: 0;
+}
+
+.context-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.context-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.context-field .ant-select {
+  width: 100%;
+}
+
+.context-linked-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.context-placeholder {
+  margin: 14px;
+  padding: 14px;
+  border: 1px dashed var(--nw-border);
+  border-radius: 6px;
+}
+
+.context-panel-body::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+.context-panel-body::-webkit-scrollbar-thumb {
+  background: var(--nw-scroll-thumb);
+  border-radius: 999px;
+}
+
+.context-pane {
+  position: relative;
+  z-index: 1;
+  color: var(--nw-text);
+  border-color: var(--nw-border-soft);
+}
+
+.context-panel-header {
+  color: var(--nw-text);
+  background: var(--nw-panel-strong-bg);
+  border-color: var(--nw-border-soft);
+}
+
+.context-pane {
+  background: var(--nw-surface);
+  border-left: 1px solid var(--nw-border-soft);
+}
+
+.context-panel-body {
+  background:
+    radial-gradient(circle at 85% 10%, rgba(from var(--accent) r g b / 0.045), transparent 34%),
+    var(--nw-editor-bg);
+}
+
+.context-section {
+  border-color: var(--nw-border-soft);
+}
+
+.context-placeholder {
+  background: var(--nw-card-bg-soft);
+  border-color: var(--nw-border-soft);
+}
+
+.context-foreshadowing-section {
+  gap: 9px;
+}
+
+.context-foreshadowing-reminders,
+.context-foreshadowing-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.context-foreshadowing-reminder {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 10px;
+  color: var(--nw-text);
+  text-align: left;
+  background: rgba(from var(--warning) r g b / 0.08);
+  border: 1px solid rgba(from var(--warning) r g b / 0.24);
+  border-left: 3px solid var(--warning);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.context-foreshadowing-reminder.tone-danger {
+  background: rgba(from var(--danger) r g b / 0.08);
+  border-color: rgba(from var(--danger) r g b / 0.24);
+  border-left-color: var(--danger);
+}
+
+.context-foreshadowing-reminder:hover {
+  background: var(--nw-hover-bg);
+}
+
+.context-foreshadowing-reminder strong,
+.context-foreshadowing-reminder span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.context-foreshadowing-reminder strong {
+  font-size: 12px;
+}
+
+.context-foreshadowing-reminder span {
+  color: var(--nw-text-2);
+  font-size: 11px;
+}
+
+.context-foreshadowing-card {
+  padding: 9px 10px;
+  background: var(--nw-card-bg-soft);
+  border: 1px solid var(--nw-border-soft);
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+}
+
+.context-foreshadowing-card.role-plant {
+  border-left-color: var(--violet);
+}
+
+.context-foreshadowing-card.role-hint {
+  border-left-color: var(--accent);
+}
+
+.context-foreshadowing-card.role-recover {
+  border-left-color: var(--success);
+}
+
+.context-foreshadowing-card-head,
+.context-foreshadowing-card-meta,
+.context-foreshadowing-draft-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.context-foreshadowing-card-head {
+  justify-content: space-between;
+}
+
+.context-foreshadowing-card-head > button:not(.ant-btn) {
+  min-width: 0;
+  flex: 1;
+  padding: 0;
+  overflow: hidden;
+  color: var(--nw-text);
+  font-weight: 600;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.context-foreshadowing-card-head > button:not(.ant-btn):hover {
+  color: var(--accent);
+}
+
+.context-foreshadowing-card-meta {
+  margin-top: 5px;
+}
+
+.context-foreshadowing-card-meta .ant-tag {
+  flex: 0 0 auto;
+  margin-inline-end: 0;
+}
+
+.context-foreshadowing-card-meta .ant-select {
+  min-width: 0;
+  flex: 1;
+}
+
+.context-foreshadowing-card > p {
+  margin: 6px 0 0;
+  color: var(--nw-text-2);
+  font-size: 11px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.context-foreshadowing-empty {
+  padding: 9px;
+  color: var(--nw-text-2);
+  text-align: center;
+  background: var(--nw-muted-panel-bg);
+  border: 1px dashed var(--nw-border-soft);
+  border-radius: 6px;
+  font-size: 11px;
+}
+
+.context-foreshadowing-draft {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px;
+  background: var(--nw-card-bg-soft);
+  border: 1px solid var(--nw-border-soft);
+  border-radius: 6px;
+}
+
+.context-foreshadowing-draft-row .ant-select {
+  min-width: 0;
+  flex: 1;
+}
+
+.context-foreshadowing-draft-row .ant-btn {
+  flex: 0 0 auto;
+}
+
+.context-pane { background: var(--context-background); --nw-card-bg-soft: var(--context-card); }

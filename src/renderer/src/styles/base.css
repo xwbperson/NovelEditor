@@ -1,0 +1,165 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+.app-root {
+  height: 100vh;
+  min-height: 100vh;
+  height: 100dvh;
+  min-height: 100dvh;
+}
+
+.global-error {
+  position: fixed;
+  z-index: 2000;
+  top: 14px;
+  left: 50%;
+  width: min(680px, calc(100vw - 28px));
+  transform: translateX(-50%);
+  box-shadow: 0 12px 30px rgba(31, 42, 46, 0.16);
+}
+
+.centered-screen {
+  min-height: 100%;
+  display: grid;
+  place-items: center;
+}
+
+body {
+  color: var(--nw-text);
+  background: var(--nw-bg);
+  font-family: var(--ui-font);
+  -webkit-font-smoothing: antialiased;
+}
+
+.ant-app {
+  height: 100%;
+}
+
+.ant-typography,
+.ant-list .ant-list-item-meta-title,
+.ant-form-item .ant-form-item-label > label {
+  color: var(--nw-text);
+}
+
+.ant-typography.ant-typography-secondary,
+.ant-list .ant-list-item-meta-description,
+.ant-empty-description,
+.ant-form-item-extra {
+  color: var(--nw-text-2) !important;
+}
+
+.ant-btn {
+  border-color: var(--nw-border);
+  box-shadow: none;
+}
+
+.ant-input,
+.ant-input-number,
+.ant-select-selector,
+.ant-picker,
+.ant-input-affix-wrapper {
+  background: var(--nw-control-bg) !important;
+  border-color: var(--nw-border) !important;
+}
+
+.ant-input:focus,
+.ant-input-focused,
+.ant-input-number-focused,
+.ant-select-focused .ant-select-selector,
+.ant-picker-focused {
+  border-color: rgba(from var(--accent) r g b / 0.45) !important;
+  box-shadow: 0 0 0 2px rgba(from var(--accent) r g b / 0.1) !important;
+}
+
+.ant-modal-content {
+  color: var(--nw-text);
+  background: var(--dialog-background);
+  border: 1px solid var(--nw-border);
+}
+
+.ant-modal-header {
+  color: var(--nw-text);
+  background: var(--dialog-background);
+  border: 0;
+}
+
+.ant-modal-title {
+  color: var(--nw-text);
+}
+
+.ant-table {
+  color: var(--nw-text);
+  background: transparent;
+}
+
+.ant-table-wrapper .ant-table-thead > tr > th {
+  color: var(--nw-text-2);
+  background: var(--table-header);
+  border-bottom-color: var(--nw-border);
+}
+
+.ant-table-wrapper .ant-table-tbody > tr > td {
+  border-bottom-color: var(--nw-border-soft);
+}
+
+.ant-table-wrapper .ant-table-tbody > tr.ant-table-row:hover > td {
+  background: var(--table-hover);
+}
+
+.centered-screen {
+  color: var(--nw-text);
+  background:
+    radial-gradient(ellipse at 35% 20%, rgba(from var(--accent) r g b / 0.08), transparent 45%),
+    radial-gradient(ellipse at 70% 70%, rgba(from var(--violet) r g b / 0.07), transparent 50%),
+    var(--nw-bg);
+}
+
+.theme-toggle-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.ant-btn-primary:not(:disabled):not(.ant-btn-dangerous) {
+  background: var(--button-primary);
+  border-color: transparent;
+  color: var(--button-text);
+}
+.ant-btn-primary:not(:disabled):not(.ant-btn-dangerous):hover {
+  background: color-mix(in srgb, var(--button-primary) 88%, var(--ink));
+  color: var(--button-text);
+}
+.ant-input-affix-wrapper .ant-input { background: transparent !important; }
+.ant-input-affix-wrapper-focused, .ant-input:focus, .ant-select-focused .ant-select-selector {
+  border-color: var(--field-focus) !important;
+}
+.ant-modal-content, .ant-modal-title { color: var(--dialog-text); }
+.ant-table-tbody { background: var(--table-row); }
+button:focus-visible, a:focus-visible {
+  outline: 2px solid var(--field-focus);
+  outline-offset: 3px;
+}
+* { scrollbar-color: var(--nw-scroll-thumb) transparent; scrollbar-width: thin; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0s !important; animation-duration: .01ms !important; }
+}

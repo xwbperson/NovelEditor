@@ -1,0 +1,540 @@
+import type { SearchInput } from '../../shared/types/api';
+import type { SearchResult, SearchResultType } from '../../shared/types/domain';
+import { assertNonEmptyString } from '../../shared/validators/inputs';
+import { withProjectDatabase } from '../db/connection';
+import { ProjectService } from './ProjectService';
+
+const SEARCH_TYPES = new Set<SearchResultType>([
+  'chapter',
+  'note',
+  'profile',
+  'worldview',
+  'outline',
+  'character',
+  'timeline',
+  'foreshadowing'
+]);
+
+export class SearchService {
+  constructor(private readonly projectService: ProjectService) {}
+
+  query(input: SearchInput): SearchResult[] {
+    const projectId = assertNonEmptyString(input.projectId, 'Project id');
+    const query = typeof input.query === 'string' ? input.query.trim() : '';
+    const scope = SEARCH_TYPES.has(input.scope as SearchResultType) ? (input.scope as SearchResultType) : 'all';
+
+    if (!query) {
+      return [];
+    }
+
+    const projectPath = this.projectService.getProjectPathOrThrow(projectId);
+    const like = `%${query}%`;
+
+    return withProjectDatabase(projectPath, (db) => {
+      const results: SearchResult[] = [];
+
+      if (scope === 'all' || scope === 'chapter') {
+        const rows = db
+          .prepare(
+            `SELECT id, project_id, title, content_text, updated_at
+             FROM chapters
+             WHERE project_id = ? AND (title LIKE ? OR content_text LIKE ?)
+             ORDER BY updated_at DESC
+             LIMIT 80`
+          )
+          .all(projectId, like, like) as Array<{
+          id: string;
+          project_id: string;
+          title: string;
+          content_text: string;
+          updated_at: string;
+        }>;
+
+        for (const row of rows) {
+          results.push({
+            id: `chapter:${row.id}`,
+            projectId: row.project_id,
+            type: 'chapter',
+            title: row.title || '未命名章节',
+            subtitle: '正文',
+            snippet: makeSnippet(`${row.title}\n${row.content_text}`, query, '正文命中'),
+            targetId: row.id,
+            chapterId: row.id,
+            updatedAt: row.updated_at
+          });
+        }
+      }
+
+      if (scope === 'all' || scope === 'note') {
+        const rows = db
+          .prepare(
+            `SELECT n.chapter_id, n.project_id, n.content, n.updated_at, c.title AS chapter_title
+             FROM chapter_notes n
+             INNER JOIN chapters c ON c.id = n.chapter_id AND c.project_id = n.project_id
+             WHERE n.project_id = ? AND n.content LIKE ?
+             ORDER BY n.updated_at DESC
+             LIMIT 80`
+          )
+          .all(projectId, like) as Array<{
+          chapter_id: string;
+          project_id: string;
+          content: string;
+          updated_at: string;
+          chapter_title: string;
+        }>;
+
+        for (const row of rows) {
+          results.push({
+            id: `note:${row.chapter_id}`,
+            projectId: row.project_id,
+            type: 'note',
+            title: row.chapter_title || '未命名章节',
+            subtitle: '章节备注',
+            snippet: makeSnippet(row.content, query, '备注命中'),
+            targetId: row.chapter_id,
+            chapterId: row.chapter_id,
+            updatedAt: row.updated_at
+          });
+        }
+      }
+
+      if (scope === 'all' || scope === 'profile') {
+        const row = db
+          .prepare(
+            `SELECT id, name, author, description, novel_type, tags_json,
+                    synopsis, writing_status, updated_at
+             FROM projects
+             WHERE id = ?`
+          )
+          .get(projectId) as
+          | {
+              id: string;
+              name: string;
+              author: string;
+              description: string;
+              novel_type: string;
+              tags_json: string;
+              synopsis: string;
+              writing_status: string;
+              updated_at: string;
+            }
+          | undefined;
+
+        if (row) {
+          const searchableText = [
+            row.name,
+            row.author,
+            row.novel_type,
+            parseJsonSearchText(row.tags_json),
+            row.synopsis,
+            row.description,
+            row.writing_status,
+            writingStatusLabel(row.writing_status)
+          ].join('\n');
+          if (includesQuery(searchableText, query)) {
+            results.push({
+              id: `profile:${row.id}`,
+              projectId: row.id,
+              type: 'profile',
+              title: row.name,
+              subtitle: row.novel_type ? `作品资料 / ${row.novel_type}` : '作品资料',
+              snippet: makeSnippet(searchableText, query, '作品资料命中'),
+              targetId: row.id,
+              updatedAt: row.updated_at
+            });
+          }
+        }
+      }
+
+      if (scope === 'all' || scope === 'worldview') {
+        const rows = db
+          .prepare(
+            `SELECT e.id, e.project_id, e.title, e.summary, e.content, e.tags_json,
+                    e.author_note, e.updated_at, c.name AS category_name
+             FROM worldview_entries e
+             INNER JOIN worldview_categories c
+               ON c.id = e.category_id AND c.project_id = e.project_id
+             WHERE e.project_id = ?
+               AND (
+                 e.title LIKE ? OR e.summary LIKE ? OR e.content LIKE ?
+                 OR e.tags_json LIKE ? OR e.author_note LIKE ? OR c.name LIKE ?
+               )
+             ORDER BY e.updated_at DESC
+             LIMIT 80`
+          )
+          .all(projectId, like, like, like, like, like, like) as Array<{
+          id: string;
+          project_id: string;
+          title: string;
+          summary: string;
+          content: string;
+          tags_json: string;
+          author_note: string;
+          updated_at: string;
+          category_name: string;
+        }>;
+
+        for (const row of rows) {
+          const searchableText = [
+            row.category_name,
+            row.title,
+            row.summary,
+            row.content,
+            parseJsonSearchText(row.tags_json),
+            row.author_note
+          ].join('\n');
+          results.push({
+            id: `worldview:${row.id}`,
+            projectId: row.project_id,
+            type: 'worldview',
+            title: row.title,
+            subtitle: `世界观 / ${row.category_name}`,
+            snippet: makeSnippet(searchableText, query, '世界观设定命中'),
+            targetId: row.id,
+            updatedAt: row.updated_at
+          });
+        }
+      }
+
+      if (scope === 'all' || scope === 'outline') {
+        const rows = db
+          .prepare(
+            `SELECT id, project_id, title, content, updated_at
+             FROM outline_nodes
+             WHERE project_id = ? AND (title LIKE ? OR content LIKE ?)
+             ORDER BY updated_at DESC
+             LIMIT 80`
+          )
+          .all(projectId, like, like) as Array<{
+          id: string;
+          project_id: string;
+          title: string;
+          content: string;
+          updated_at: string;
+        }>;
+
+        for (const row of rows) {
+          results.push({
+            id: `outline:${row.id}`,
+            projectId: row.project_id,
+            type: 'outline',
+            title: row.title,
+            subtitle: '大纲',
+            snippet: makeSnippet(`${row.title}\n${row.content}`, query, '大纲命中'),
+            targetId: row.id,
+            updatedAt: row.updated_at
+          });
+        }
+      }
+
+      if (scope === 'all' || scope === 'character') {
+        const rows = db
+          .prepare(
+            `SELECT *
+             FROM (
+               SELECT
+                 c.id,
+                 c.project_id,
+                 c.name,
+                 c.alias,
+                 c.role_type,
+                 c.updated_at,
+                 trim(
+                   c.name || char(10) || c.alias || char(10) || c.gender || char(10) ||
+                   c.race || char(10) || c.faction || char(10) || c.age || char(10) ||
+                   c.identity || char(10) || c.role_type || char(10) || c.current_stage || char(10) ||
+                   CASE c.role_type
+                     WHEN 'protagonist' THEN '主角'
+                     WHEN 'supporting' THEN '配角'
+                     WHEN 'antagonist' THEN '反派'
+                     WHEN 'mentor' THEN '导师'
+                     WHEN 'ally' THEN '盟友'
+                     WHEN 'npc' THEN '次要角色'
+                     ELSE '其他'
+                   END || char(10) ||
+                   c.region || char(10) || c.tags_json || char(10) || c.personality || char(10) ||
+                   c.appearance || char(10) || c.description || char(10) || c.motivation || char(10) ||
+                   c.strengths || char(10) || c.weaknesses || char(10) || c.fear || char(10) ||
+                   c.obsession || char(10) || c.values_text || char(10) || c.secret || char(10) ||
+                   c.growth_direction || char(10) || c.arc_initial || char(10) || c.arc_middle || char(10) ||
+                   c.arc_final || char(10) || c.author_note || char(10) || c.writing_note || char(10) ||
+                   c.template_type || char(10) || c.template_data_json || char(10) || c.status || char(10) ||
+                   CASE c.status
+                     WHEN 'active' THEN '活跃'
+                     WHEN 'hidden' THEN '隐藏'
+                     WHEN 'missing' THEN '失踪'
+                     WHEN 'sealed' THEN '封印'
+                     WHEN 'dead' THEN '死亡'
+                     WHEN 'left' THEN '退场'
+                     ELSE '未知'
+                   END || char(10) ||
+                   COALESCE((
+                     SELECT group_concat(a.name || ' ' || a.value, char(10))
+                     FROM character_attributes a
+                     WHERE a.project_id = c.project_id AND a.character_id = c.id
+                   ), '') || char(10) ||
+                   COALESCE((
+                     SELECT group_concat(
+                       m.title || ' ' || m.description || ' ' || m.status_snapshot,
+                       char(10)
+                     )
+                     FROM character_milestones m
+                     WHERE m.project_id = c.project_id AND m.character_id = c.id
+                   ), '') || char(10) ||
+                   COALESCE((
+                     SELECT group_concat(
+                       r.relation_type || ' ' || r.description || ' ' || target.name,
+                       char(10)
+                     )
+                     FROM character_relationships r
+                     INNER JOIN characters target ON target.id = r.target_character_id
+                     WHERE r.project_id = c.project_id AND r.source_character_id = c.id
+                   ), '') || char(10) ||
+                   COALESCE((
+                     SELECT group_concat(
+                       r.relation_type || ' ' || r.description || ' ' || source.name,
+                       char(10)
+                     )
+                     FROM character_relationships r
+                     INNER JOIN characters source ON source.id = r.source_character_id
+                     WHERE r.project_id = c.project_id AND r.target_character_id = c.id
+                   ), '') || char(10) ||
+                   COALESCE((
+                     SELECT group_concat(f.title, char(10))
+                     FROM character_foreshadowings cf
+                     INNER JOIN foreshadowings f ON f.id = cf.foreshadowing_id
+                     WHERE cf.character_id = c.id AND f.project_id = c.project_id
+                   ), '')
+                 ) AS searchable_text
+               FROM characters c
+               WHERE c.project_id = ?
+             )
+             WHERE searchable_text LIKE ?
+             ORDER BY updated_at DESC
+             LIMIT 80`
+          )
+          .all(projectId, like) as Array<{
+          id: string;
+          project_id: string;
+          name: string;
+          alias: string;
+          role_type: string;
+          searchable_text: string;
+          updated_at: string;
+        }>;
+
+        for (const row of rows) {
+          results.push({
+            id: `character:${row.id}`,
+            projectId: row.project_id,
+            type: 'character',
+            title: row.name,
+            subtitle: [row.alias, characterRoleLabel(row.role_type)].filter(Boolean).join(' / ') || '角色',
+            snippet: makeSnippet(normalizeJsonSearchText(row.searchable_text), query, '角色资料命中'),
+            targetId: row.id,
+            updatedAt: row.updated_at
+          });
+        }
+      }
+
+      if (scope === 'all' || scope === 'timeline') {
+        const rows = db
+          .prepare(
+            `SELECT id, project_id, title, story_time_label, lane_name, description, updated_at
+             FROM timeline_events
+             WHERE project_id = ?
+               AND (title LIKE ? OR story_time_label LIKE ? OR lane_name LIKE ? OR description LIKE ?)
+             ORDER BY updated_at DESC
+             LIMIT 80`
+          )
+          .all(projectId, like, like, like, like) as Array<{
+          id: string;
+          project_id: string;
+          title: string;
+          story_time_label: string;
+          lane_name: string;
+          description: string;
+          updated_at: string;
+        }>;
+
+        for (const row of rows) {
+          results.push({
+            id: `timeline:${row.id}`,
+            projectId: row.project_id,
+            type: 'timeline',
+            title: row.title,
+            subtitle: [row.lane_name || '时间线', row.story_time_label].filter(Boolean).join(' / '),
+            snippet: makeSnippet(
+              `${row.title}\n${row.lane_name}\n${row.story_time_label}\n${row.description}`,
+              query,
+              '时间线命中'
+            ),
+            targetId: row.id,
+            updatedAt: row.updated_at
+          });
+        }
+      }
+
+      if (scope === 'all' || scope === 'foreshadowing') {
+        const rows = db
+          .prepare(
+            `SELECT *
+             FROM (
+               SELECT
+                 f.id,
+                 f.project_id,
+                 f.title,
+                 f.status,
+                 f.updated_at,
+                 trim(
+                   f.title || char(10) || f.summary || char(10) || f.description || char(10) ||
+                   f.type || char(10) || f.importance || char(10) || f.status || char(10) ||
+                   CASE f.status
+                     WHEN 'idea' THEN '想法'
+                     WHEN 'pending' THEN '待埋设'
+                     WHEN 'planted' THEN '已埋设'
+                     WHEN 'developing' THEN '推进中'
+                     WHEN 'pending_recovery' THEN '待回收'
+                     WHEN 'recovered' THEN '已回收'
+                     ELSE '已废弃'
+                   END || char(10) ||
+                   f.visibility || char(10) || f.surface || char(10) || f.truth || char(10) ||
+                   f.misdirection || char(10) || f.author_note || char(10) ||
+                   COALESCE(target.title, '') || char(10) ||
+                   COALESCE((
+                     SELECT group_concat(
+                       occurrence.role || ' ' || occurrence.note || ' ' || chapter.title,
+                       char(10)
+                     )
+                     FROM foreshadowing_occurrences occurrence
+                     INNER JOIN chapters chapter ON chapter.id = occurrence.chapter_id
+                     WHERE occurrence.project_id = f.project_id
+                       AND occurrence.foreshadowing_id = f.id
+                   ), '') || char(10) ||
+                   COALESCE((
+                     SELECT group_concat(character.name, char(10))
+                     FROM character_foreshadowings link
+                     INNER JOIN characters character ON character.id = link.character_id
+                     WHERE link.foreshadowing_id = f.id AND character.project_id = f.project_id
+                   ), '')
+                 ) AS searchable_text
+               FROM foreshadowings f
+               LEFT JOIN chapters target ON target.id = f.target_chapter_id
+               WHERE f.project_id = ?
+             )
+             WHERE searchable_text LIKE ?
+             ORDER BY updated_at DESC
+             LIMIT 80`
+          )
+          .all(projectId, like) as Array<{
+          id: string;
+          project_id: string;
+          title: string;
+          status: string;
+          searchable_text: string;
+          updated_at: string;
+        }>;
+
+        for (const row of rows) {
+          results.push({
+            id: `foreshadowing:${row.id}`,
+            projectId: row.project_id,
+            type: 'foreshadowing',
+            title: row.title,
+            subtitle: `伏笔 / ${foreshadowingStatusLabel(row.status)}`,
+            snippet: makeSnippet(row.searchable_text, query, '伏笔资料命中'),
+            targetId: row.id,
+            updatedAt: row.updated_at
+          });
+        }
+      }
+
+      return results
+        .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
+        .slice(0, 120);
+    });
+  }
+}
+
+function makeSnippet(source: string, query: string, fallback: string): string {
+  const text = source.replace(/\s+/g, ' ').trim();
+  if (!text) {
+    return fallback;
+  }
+
+  const index = text.toLocaleLowerCase().indexOf(query.toLocaleLowerCase());
+  if (index < 0) {
+    return text.slice(0, 96);
+  }
+
+  const start = Math.max(0, index - 32);
+  const end = Math.min(text.length, index + query.length + 64);
+  const prefix = start > 0 ? '...' : '';
+  const suffix = end < text.length ? '...' : '';
+  return `${prefix}${text.slice(start, end)}${suffix}`;
+}
+
+function includesQuery(source: string, query: string): boolean {
+  return source.toLocaleLowerCase().includes(query.toLocaleLowerCase());
+}
+
+function parseJsonSearchText(value: string): string {
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    if (Array.isArray(parsed)) {
+      return parsed.filter((item): item is string => typeof item === 'string').join(' ');
+    }
+    if (parsed && typeof parsed === 'object') {
+      return Object.entries(parsed as Record<string, unknown>)
+        .flatMap(([key, item]) => [key, typeof item === 'string' ? item : ''])
+        .join(' ');
+    }
+  } catch {
+    return value;
+  }
+  return value;
+}
+
+function normalizeJsonSearchText(value: string): string {
+  return value
+    .split(/\r?\n/)
+    .map((part) => parseJsonSearchText(part))
+    .join('\n');
+}
+
+function characterRoleLabel(value: string): string {
+  const labels: Record<string, string> = {
+    protagonist: '主角',
+    supporting: '配角',
+    antagonist: '反派',
+    mentor: '导师',
+    ally: '盟友',
+    npc: '次要角色',
+    other: '其他'
+  };
+  return labels[value] ?? '';
+}
+
+function writingStatusLabel(value: string): string {
+  const labels: Record<string, string> = {
+    planning: '构思中',
+    serializing: '连载中',
+    paused: '暂停',
+    completed: '已完结',
+    abandoned: '已放弃'
+  };
+  return labels[value] ?? value;
+}
+
+function foreshadowingStatusLabel(value: string): string {
+  const labels: Record<string, string> = {
+    idea: '想法',
+    pending: '待埋设',
+    planted: '已埋设',
+    developing: '推进中',
+    pending_recovery: '待回收',
+    recovered: '已回收',
+    abandoned: '已废弃'
+  };
+  return labels[value] ?? value;
+}

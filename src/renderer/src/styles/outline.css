@@ -1,0 +1,415 @@
+.outline-page {
+  min-height: 0;
+}
+
+.outline-page-header {
+  flex: 0 0 auto;
+}
+
+.outline-page-workspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(circle at 80% 12%, rgba(from var(--accent) r g b / 0.045), transparent 34%),
+    var(--nw-editor-bg);
+}
+
+.outline-page-toolbar {
+  flex: 0 0 auto;
+  padding: 14px 22px;
+  background: var(--nw-panel-bg);
+  border-bottom: 1px solid var(--nw-border-soft);
+}
+
+.outline-empty-state {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+}
+
+.outline-view-controls {
+  position: absolute;
+  z-index: 5;
+  top: 14px;
+  right: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.outline-view-control-button {
+  cursor: pointer;
+  box-shadow: var(--nw-shadow);
+}
+
+.outline-status-tag.ant-tag {
+  margin-inline-end: 0;
+  border-radius: 999px;
+  font-weight: 800;
+  line-height: 1.55;
+}
+
+.outline-status-tag.status-idea {
+  color: var(--outline-idea);
+  background: color-mix(in srgb, var(--outline-idea) 11%, var(--surface));
+  border-color: color-mix(in srgb, var(--outline-idea) 48%, transparent);
+}
+
+.outline-status-tag.status-planned {
+  color: var(--outline-planned);
+  background: color-mix(in srgb, var(--outline-planned) 11%, var(--surface));
+  border-color: color-mix(in srgb, var(--outline-planned) 48%, transparent);
+}
+
+.outline-status-tag.status-writing {
+  color: var(--outline-writing);
+  background: color-mix(in srgb, var(--outline-writing) 11%, var(--surface));
+  border-color: color-mix(in srgb, var(--outline-writing) 48%, transparent);
+}
+
+.outline-status-tag.status-done {
+  color: var(--outline-done);
+  background: color-mix(in srgb, var(--outline-done) 11%, var(--surface));
+  border-color: color-mix(in srgb, var(--outline-done) 48%, transparent);
+}
+
+.outline-status-tag.status-discarded {
+  color: var(--outline-discarded);
+  background: color-mix(in srgb, var(--outline-discarded) 11%, var(--surface));
+  border-color: color-mix(in srgb, var(--outline-discarded) 48%, transparent);
+}
+
+.outline-detail-pane {
+  min-width: 0;
+  overflow: auto;
+  padding: 18px;
+  background: var(--nw-card-bg-strong);
+}
+
+.outline-detail-pane h4.ant-typography {
+  margin-top: 0;
+}
+
+.outline-detail-content,
+.outline-detail-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.outline-detail-content {
+  gap: 18px;
+}
+
+.outline-detail-row {
+  display: grid;
+  grid-template-columns: 80px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+}
+
+.outline-detail-modal .ant-modal-body {
+  padding-top: 14px;
+}
+
+.outline-detail-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.outline-detail-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.outline-detail-title-row h4.ant-typography {
+  margin: 0;
+}
+
+.outline-tree-map-page {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.018) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.018) 1px, transparent 1px),
+    transparent;
+  background-size: 32px 32px;
+}
+
+.outline-tree-map-page.is-panning {
+  cursor: grabbing;
+}
+
+.outline-flow-modal .ant-modal-content {
+  overflow: hidden;
+}
+
+.outline-flow-modal .ant-modal-header {
+  margin-bottom: 0;
+  border: 0;
+  border-bottom: 1px solid var(--nw-border-soft);
+}
+
+.outline-flow-modal .ant-modal-title {
+  line-height: 1.4;
+}
+
+.outline-flow-modal .ant-modal-body {
+  padding: 0;
+}
+
+.outline-flow-modal-layout {
+  min-height: min(680px, calc(100vh - 180px));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+}
+
+.outline-flow-view {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  overflow: hidden;
+  background: var(--nw-panel-bg);
+  border-right: 1px solid var(--nw-border-soft);
+}
+
+.outline-flow-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.outline-tree-map {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+}
+
+.outline-tree-map.outline-tree-map-page {
+  overflow: hidden;
+}
+
+.outline-tree-canvas {
+  position: relative;
+  width: max-content;
+  min-width: 100%;
+  min-height: 100%;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 42px;
+  padding: 24px 32px 42px;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.outline-tree-links {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.outline-tree-link,
+.outline-tree-link-arrow {
+  stroke: var(--nw-outline-link, var(--muted));
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.outline-tree-link {
+  fill: none;
+  stroke-width: 2.4;
+}
+
+.outline-tree-link-arrow {
+  fill: var(--nw-outline-link, var(--muted));
+  stroke-width: 1.4;
+}
+
+.outline-tree-link-group.status-idea {
+  --nw-outline-link: var(--muted);
+}
+
+.outline-tree-link-group.status-planned {
+  --nw-outline-link: var(--accent);
+}
+
+.outline-tree-link-group.status-writing {
+  --nw-outline-link: var(--warning);
+}
+
+.outline-tree-link-group.status-done {
+  --nw-outline-link: var(--success);
+}
+
+.outline-tree-link-group.status-discarded {
+  --nw-outline-link: var(--danger);
+}
+
+.outline-tree-node {
+  position: relative;
+  z-index: 1;
+  width: max-content;
+  min-width: max-content;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.outline-tree-canvas > .outline-tree-node + .outline-tree-node {
+  padding-left: 24px;
+  border-left: 1px dashed var(--nw-border-soft);
+}
+
+.outline-flow-card,
+.outline-flow-child {
+  position: relative;
+  min-width: 0;
+  color: var(--nw-text);
+  background: var(--nw-card-bg-soft);
+  border: 1px solid var(--nw-border-soft);
+  text-align: center;
+  cursor: pointer;
+  user-select: none;
+  transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+
+.outline-flow-card {
+  width: fit-content;
+  max-width: 220px;
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 12px;
+  border-radius: 9px;
+}
+
+.outline-flow-card.selected {
+  outline: 2px solid rgba(from var(--accent) r g b / 0.58);
+  outline-offset: 3px;
+}
+
+.outline-flow-card.editing {
+  width: 210px;
+  max-width: 240px;
+  padding: 4px;
+}
+
+.outline-flow-card:hover,
+.outline-flow-child:hover {
+  transform: translateY(-1px);
+  border-color: rgba(from var(--accent) r g b / 0.32);
+  background: var(--nw-selected-bg);
+}
+
+.outline-flow-title,
+.outline-flow-child span {
+  display: block;
+  min-width: 0;
+  max-width: 196px;
+  overflow: hidden;
+  color: inherit;
+  font-weight: 800;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.outline-node-title-input.ant-input {
+  width: 100%;
+  height: 28px;
+  color: var(--nw-text) !important;
+  background: var(--field-background) !important;
+  border-color: rgba(255, 255, 255, 0.48) !important;
+  border-radius: 6px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.outline-tree-children {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 22px;
+  padding-top: 46px;
+}
+
+.outline-tree-child-branch {
+  position: relative;
+  min-width: max-content;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.outline-flow-child {
+  width: fit-content;
+  max-width: 190px;
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
+}
+
+.outline-tree-link-group.status-idea,
+.outline-flow-card.status-idea,
+.outline-flow-child.status-idea {
+  --nw-outline-link: var(--outline-idea);
+}
+
+.outline-tree-link-group.status-planned,
+.outline-flow-card.status-planned,
+.outline-flow-child.status-planned {
+  --nw-outline-link: var(--outline-planned);
+}
+
+.outline-tree-link-group.status-writing,
+.outline-flow-card.status-writing,
+.outline-flow-child.status-writing {
+  --nw-outline-link: var(--outline-writing);
+}
+
+.outline-tree-link-group.status-done,
+.outline-flow-card.status-done,
+.outline-flow-child.status-done {
+  --nw-outline-link: var(--outline-done);
+}
+
+.outline-tree-link-group.status-discarded,
+.outline-flow-card.status-discarded,
+.outline-flow-child.status-discarded {
+  --nw-outline-link: var(--outline-discarded);
+}
+
+.outline-tree-map-page { background-color: var(--outline-background); }
+.outline-flow-card, .outline-flow-child {
+  background: color-mix(in srgb, var(--nw-outline-link) 12%, var(--surface));
+  border-color: var(--nw-outline-link);
+  border-left-width: 4px;
+  color: var(--ink);
+}

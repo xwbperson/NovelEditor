@@ -1,0 +1,566 @@
+.foreshadowing-page {
+  --foreshadowing-cyan: var(--accent);
+  --foreshadowing-blue: var(--accent);
+  --foreshadowing-purple: var(--violet);
+  --foreshadowing-warning: var(--warning);
+  --foreshadowing-danger: var(--danger);
+  --foreshadowing-success: var(--success);
+  min-height: 0;
+}
+
+.foreshadowing-header {
+  flex: 0 0 auto;
+}
+
+.foreshadowing-stats {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  padding: 14px 18px 0;
+  background: var(--nw-editor-bg);
+}
+
+.foreshadowing-stat {
+  min-width: 0;
+  padding: 12px 14px;
+  color: var(--nw-text);
+  background: var(--nw-card-bg-soft);
+  border: 1px solid var(--nw-border-soft);
+  border-left: 3px solid var(--nw-muted);
+  border-radius: 7px;
+}
+
+.foreshadowing-stat.tone-cyan {
+  border-left-color: var(--foreshadowing-cyan);
+}
+
+.foreshadowing-stat.tone-warning {
+  border-left-color: var(--foreshadowing-warning);
+}
+
+.foreshadowing-stat.tone-success {
+  border-left-color: var(--foreshadowing-success);
+}
+
+.foreshadowing-stat > span,
+.foreshadowing-stat > small {
+  display: block;
+  color: var(--nw-text-2);
+}
+
+.foreshadowing-stat > span {
+  font-size: 12px;
+}
+
+.foreshadowing-stat > strong {
+  display: block;
+  margin: 3px 0 1px;
+  font-size: 23px;
+  line-height: 1.1;
+}
+
+.foreshadowing-stat > small {
+  overflow: hidden;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.foreshadowing-toolbar {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: minmax(240px, 1fr) 150px;
+  gap: 10px;
+  padding: 12px 18px;
+  background: var(--nw-editor-bg);
+  border-bottom: 1px solid var(--nw-border-soft);
+}
+
+.foreshadowing-workspace {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(250px, 0.72fr) minmax(430px, 1.35fr) minmax(300px, 0.85fr);
+  overflow: hidden;
+  background: var(--nw-editor-bg);
+}
+
+.foreshadowing-list-panel,
+.foreshadowing-detail-panel,
+.foreshadowing-lifecycle-panel {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  color: var(--nw-text);
+  background: var(--nw-panel-bg);
+}
+
+.foreshadowing-list-panel,
+.foreshadowing-detail-panel {
+  border-right: 1px solid var(--nw-border-soft);
+}
+
+.foreshadowing-panel-heading,
+.foreshadowing-detail-heading {
+  flex: 0 0 auto;
+  min-height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--nw-border-soft);
+}
+
+.foreshadowing-panel-heading > span {
+  color: var(--nw-text-2);
+  font-size: 12px;
+}
+
+.foreshadowing-list-scroll,
+.foreshadowing-detail-scroll,
+.foreshadowing-lifecycle-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.foreshadowing-list-scroll {
+  padding: 10px;
+}
+
+.foreshadowing-list-card {
+  width: 100%;
+  display: block;
+  margin: 0 0 8px;
+  padding: 12px;
+  color: var(--nw-text);
+  text-align: left;
+  background: var(--nw-card-bg-soft);
+  border: 1px solid var(--nw-border-soft);
+  border-left: 3px solid var(--muted);
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.foreshadowing-list-card:hover,
+.foreshadowing-list-card.selected {
+  background: var(--nw-hover-bg);
+  border-color: rgba(36, 152, 170, 0.48);
+}
+
+.foreshadowing-list-card.selected {
+  box-shadow: inset 0 0 0 1px rgba(36, 152, 170, 0.18);
+}
+
+.foreshadowing-list-card.status-pending {
+  border-left-color: var(--foreshadowing-blue);
+}
+
+.foreshadowing-list-card.status-planted {
+  border-left-color: var(--foreshadowing-purple);
+}
+
+.foreshadowing-list-card.status-developing {
+  border-left-color: var(--foreshadowing-cyan);
+}
+
+.foreshadowing-list-card.status-pending_recovery {
+  border-left-color: var(--foreshadowing-warning);
+}
+
+.foreshadowing-list-card.status-recovered {
+  border-left-color: var(--foreshadowing-success);
+}
+
+.foreshadowing-list-card.status-abandoned {
+  border-left-color: var(--foreshadowing-danger);
+}
+
+.foreshadowing-list-title {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.foreshadowing-list-title strong {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.foreshadowing-list-title span {
+  flex: 0 0 auto;
+  color: var(--nw-text-2);
+  font-size: 11px;
+}
+
+.foreshadowing-list-card > p {
+  min-height: 36px;
+  display: -webkit-box;
+  margin: 8px 0;
+  overflow: hidden;
+  color: var(--nw-text-2);
+  font-size: 12px;
+  line-height: 1.5;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.foreshadowing-list-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.foreshadowing-list-tags span {
+  padding: 2px 6px;
+  color: var(--nw-text-2);
+  background: var(--nw-control-bg);
+  border: 1px solid var(--nw-border-soft);
+  border-radius: 4px;
+  font-size: 10px;
+}
+
+.foreshadowing-list-tags .risk-warning,
+.foreshadowing-risk.risk-warning {
+  color: var(--foreshadowing-warning);
+  background: rgba(from var(--warning) r g b / 0.1);
+}
+
+.foreshadowing-list-tags .risk-danger,
+.foreshadowing-risk.risk-danger {
+  color: var(--foreshadowing-danger);
+  background: rgba(from var(--danger) r g b / 0.1);
+}
+
+.foreshadowing-list-tags .risk-success,
+.foreshadowing-risk.risk-success {
+  color: var(--foreshadowing-success);
+  background: rgba(35, 132, 90, 0.1);
+}
+
+.foreshadowing-list-tags .risk-low {
+  color: var(--foreshadowing-cyan);
+}
+
+.foreshadowing-list-foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 64px;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.foreshadowing-list-foot > span {
+  overflow: hidden;
+  color: var(--nw-muted);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.foreshadowing-detail-heading > div {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.foreshadowing-detail-heading h3.ant-typography {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.foreshadowing-status-dot {
+  width: 9px;
+  height: 9px;
+  flex: 0 0 auto;
+  background: var(--muted);
+  border-radius: 50%;
+}
+
+.foreshadowing-status-dot.status-pending {
+  background: var(--foreshadowing-blue);
+}
+
+.foreshadowing-status-dot.status-planted {
+  background: var(--foreshadowing-purple);
+}
+
+.foreshadowing-status-dot.status-developing {
+  background: var(--foreshadowing-cyan);
+}
+
+.foreshadowing-status-dot.status-pending_recovery {
+  background: var(--foreshadowing-warning);
+}
+
+.foreshadowing-status-dot.status-recovered {
+  background: var(--foreshadowing-success);
+}
+
+.foreshadowing-status-dot.status-abandoned {
+  background: var(--foreshadowing-danger);
+}
+
+.foreshadowing-detail-scroll {
+  padding: 16px 18px 28px;
+}
+
+.foreshadowing-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 14px;
+}
+
+.foreshadowing-form-section {
+  margin: 2px 0 18px;
+  padding: 14px;
+  background: var(--nw-card-bg-soft);
+  border: 1px solid var(--nw-border-soft);
+  border-radius: 7px;
+}
+
+.foreshadowing-section-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.foreshadowing-section-title span {
+  color: var(--nw-text-2);
+  font-size: 11px;
+}
+
+.foreshadowing-lifecycle-scroll {
+  padding: 12px;
+}
+
+.foreshadowing-progress-card {
+  padding: 12px;
+  background: var(--nw-card-bg-soft);
+  border: 1px solid var(--nw-border-soft);
+  border-radius: 7px;
+}
+
+.foreshadowing-progress-card > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.foreshadowing-progress-card span,
+.foreshadowing-progress-card p {
+  color: var(--nw-text-2);
+  font-size: 11px;
+}
+
+.foreshadowing-progress-card p {
+  margin: 8px 0 0;
+  line-height: 1.55;
+}
+
+.foreshadowing-occurrence-list {
+  position: relative;
+  margin: 14px 0;
+}
+
+.foreshadowing-occurrence-list::before {
+  content: "";
+  position: absolute;
+  top: 17px;
+  bottom: 17px;
+  left: 14px;
+  width: 1px;
+  background: var(--nw-border-soft);
+}
+
+.foreshadowing-occurrence {
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 28px;
+  gap: 8px;
+  padding: 8px 0;
+}
+
+.foreshadowing-occurrence-index {
+  z-index: 1;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  color: var(--contrast);
+  background: var(--foreshadowing-cyan);
+  border: 3px solid var(--nw-editor-bg);
+  border-radius: 50%;
+  font-size: 10px;
+}
+
+.foreshadowing-occurrence.role-plant .foreshadowing-occurrence-index {
+  background: var(--foreshadowing-purple);
+}
+
+.foreshadowing-occurrence.role-hint .foreshadowing-occurrence-index {
+  background: var(--foreshadowing-blue);
+}
+
+.foreshadowing-occurrence.role-recover .foreshadowing-occurrence-index {
+  background: var(--foreshadowing-success);
+}
+
+.foreshadowing-occurrence button:not(.ant-btn) {
+  max-width: 100%;
+  display: block;
+  margin: 5px 0 0;
+  padding: 0;
+  overflow: hidden;
+  color: var(--nw-text);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.foreshadowing-occurrence button:not(.ant-btn):hover {
+  color: var(--foreshadowing-cyan);
+}
+
+.foreshadowing-occurrence p {
+  margin: 4px 0 0;
+  color: var(--nw-text-2);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.foreshadowing-occurrence-draft {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: var(--nw-card-bg-soft);
+  border: 1px solid var(--nw-border-soft);
+  border-radius: 7px;
+}
+
+.foreshadowing-occurrence-draft .foreshadowing-section-title {
+  margin-bottom: 2px;
+}
+
+.foreshadowing-board {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(180px, 1fr));
+  gap: 10px;
+  padding: 14px 18px 18px;
+  overflow: auto;
+  background: var(--nw-editor-bg);
+}
+
+.foreshadowing-board > section {
+  min-height: 360px;
+  padding: 10px;
+  background: var(--nw-muted-panel-bg);
+  border: 1px solid var(--nw-border-soft);
+  border-radius: 7px;
+}
+
+.foreshadowing-board > section > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  color: var(--nw-text);
+}
+
+.foreshadowing-board > section > header span {
+  color: var(--nw-text-2);
+  font-size: 11px;
+}
+
+.foreshadowing-board > section > div > button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 9px minmax(0, 1fr);
+  gap: 5px 8px;
+  margin-bottom: 8px;
+  padding: 10px;
+  color: var(--nw-text);
+  text-align: left;
+  background: var(--nw-card-bg-strong);
+  border: 1px solid var(--nw-border-soft);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.foreshadowing-board > section > div > button:hover {
+  background: var(--nw-hover-bg);
+  border-color: rgba(36, 152, 170, 0.42);
+}
+
+.foreshadowing-board > section > div > button strong,
+.foreshadowing-board > section > div > button small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.foreshadowing-board > section > div > button small {
+  grid-column: 2;
+  color: var(--nw-text-2);
+}
+
+.foreshadowing-board > section > div > p {
+  margin: 24px 0;
+  color: var(--nw-muted);
+  text-align: center;
+  font-size: 12px;
+}
+
+@media (max-width: 1380px) {
+  .foreshadowing-workspace {
+    grid-template-columns: 260px minmax(430px, 1fr) 300px;
+  }
+}
+
+@media (max-width: 1120px) {
+  .foreshadowing-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .foreshadowing-workspace {
+    grid-template-columns: 250px minmax(420px, 1fr);
+    overflow: auto;
+  }
+
+  .foreshadowing-lifecycle-panel {
+    grid-column: 1 / -1;
+    min-height: 480px;
+    border-top: 1px solid var(--nw-border-soft);
+  }
+} 
+
+.foreshadowing-page {
+  --nw-bg: var(--foreshadowing-background);
+  --nw-surface: var(--foreshadowing-card);
+  --accent: var(--foreshadowing-accent);
+  --nw-card-bg-soft: var(--foreshadowing-card);
+  background-color: var(--foreshadowing-background);
+}

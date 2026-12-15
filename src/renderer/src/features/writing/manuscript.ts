@@ -1,0 +1,124 @@
+import { Extension, type Editor } from '@tiptap/core';
+import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
+import { closeHistory } from '@tiptap/pm/history';
+import { Fragment, Slice, type Node, type Schema } from '@tiptap/pm/model';
+import { findStringMatchIndexes } from '../../../../shared/utils/tiptap';
+
+type Range = { from: number; to: number };
+type Options = { query: string; caseSensitive: boolean; index: number; spaces: boolean };
+type State = Options & { matches: Range[]; decorations: DecorationSet };
+const key = new PluginKey<State>('manuscript');
+
+export function chapterMatches(doc: Node, query: string, caseSensitive: boolean): Range[] {
+  const matches: Range[] = [];
+  if (!query) return matches;
+  doc.descendants((block, pos) => {
+    if (!block.isTextblock) return;
+    let text = '';
+    let start = pos + 1;
+    const flush = () => {
+      if (!text) return;
+      for (const index of findStringMatchIndexes(text, query, caseSensitive)) {
+        matches.push({ from: start + index, to: start + index + query.length });
+      }
+      text = '';
+    };
+    block.forEach((child, offset) => {
+      if (!child.isText) return flush();
+      if (!text) start = pos + 1 + offset;
+      text += child.text;
+    });
+    flush();
+    return false;
+  });
+  return matches;
+}
+
+function render(doc: Node, options: Options): State {
+  const { query, caseSensitive, spaces } = options;
+  const matches = chapterMatches(doc, query, caseSensitive);
+  const index = matches.length ? (options.index + matches.length) % matches.length : 0;
+  const decorations = matches.map(({ from, to }, i) =>
+    Decoration.inline(from, to, { class: i === index ? 'find-hit find-active' : 'find-hit' }));
+  if (spaces) doc.descendants((node, pos) => {
+    if (node.isTextblock && !node.content.size) {
+      decorations.push(Decoration.node(pos, pos + node.nodeSize, { class: 'blank-line' }));
+    }
+    if (!node.text) return;
+    for (const hit of node.text.matchAll(/[ \t\u00a0\u3000]+/g)) {
+      const from = pos + hit.index!;
+      decorations.push(Decoration.inline(from, from + hit[0].length, { class: 'visible-space' }));
+    }
+  });
+  return { query, caseSensitive, index, spaces, matches, decorations: DecorationSet.create(doc, decorations) };
+}
+
+export const Manuscript = Extension.create({
+  name: 'manuscript',
+  addProseMirrorPlugins() {
+    return [new Plugin<State>({
+      key,
+      state: {
+        init: (_, state) => render(state.doc, { query: '', caseSensitive: false, index: 0, spaces: false }),
+        apply(tr, old) {
+          const patch = tr.getMeta(key) as Partial<Options> | undefined;
+          if (!patch && !tr.docChanged) return old;
+          if (!patch && !old.query && !old.spaces) return old;
+          return render(tr.doc, { ...old, ...patch });
+        }
+      },
+      props: {
+        decorations(state) {
+          const list = key.getState(state)!.decorations;
+          const { $head, empty } = state.selection;
+          if (!empty || !$head.depth || !$head.parent.isTextblock) return list;
+          return list.add(state.doc, [
+            Decoration.node($head.before(), $head.after(), { class: 'writing-line' })
+          ]);
+        }
+      }
+    })];
+  }
+});
+
+export function manuscriptState(editor: Editor) {
+  return key.getState(editor.state)!;
+}
+
+export function showMatches(editor: Editor, patch: Partial<Options>, locate = true) {
+  editor.view.dispatch(editor.state.tr.setMeta(key, patch));
+  const { matches, index } = manuscriptState(editor);
+  const match = matches[index];
+  if (locate && match) {
+    const tr = editor.state.tr;
+    tr.setSelection(TextSelection.create(tr.doc, match.from, match.to));
+    editor.view.dispatch(tr.scrollIntoView());
+  }
+}
+
+export function replaceMatches(editor: Editor, replacement: string, all: boolean) {
+  const { matches, index } = manuscriptState(editor);
+  const current = matches[index];
+  if (!current) return 0;
+  const tr = closeHistory(editor.state.tr);
+  // Apply from the end so positions refer to the same snapshot. Never parse replacement as HTML.
+  const targets = all ? matches.slice().reverse() : [current];
+  for (const { from, to } of targets) {
+    const marks = tr.doc.resolve(from).nodeAfter?.marks;
+    if (replacement) tr.replaceWith(from, to, tr.doc.type.schema.text(replacement, marks));
+    else tr.delete(from, to);
+  }
+  editor.view.dispatch(tr);
+  editor.view.dispatch(closeHistory(editor.state.tr));
+  const after = manuscriptState(editor).matches;
+  const next = after.findIndex(hit => hit.from >= current.from + replacement.length);
+  showMatches(editor, { index: all || next < 0 ? 0 : next });
+  return targets.length;
+}
+
+export function plainSlice(schema: Schema, text: string): Slice {
+  const lines = text.split(/\r\n?|\n/).map(line =>
+    schema.nodes.paragraph!.create(null, line ? schema.text(line) : null));
+  return Slice.maxOpen(Fragment.fromArray(lines));
+}
