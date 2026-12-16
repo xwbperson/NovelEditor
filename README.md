@@ -1,6 +1,8 @@
-# 小说工坊 · NovelEditor
+# 小说工坊 · NovelEditor 1.0.0
 
 面向 Windows 的本地长篇小说写作软件。使用 Electron、React、TypeScript、TipTap 和 SQLite 开发。
+
+1.0.0 已完成本地验收。后续根据实际写作体验微调界面和功能，文档中的候选功能暂不实施。
 
 ## 开始写作
 
