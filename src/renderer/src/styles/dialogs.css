@@ -139,7 +139,7 @@
 }
 
 .settings-modal .ant-modal-body {
-  max-height: calc(100vh - 210px);
+  max-height: calc(100vh - 154px);
   overflow-y: auto;
 }
 
@@ -266,3 +266,41 @@
   align-items: flex-start;
   margin-inline-end: 0;
 }
+
+.settings-actions {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 10px;
+  margin: 12px 0 8px;
+}
+.settings-actions button {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 12px;
+  text-align: left;
+  border: 1px solid var(--nw-border-soft);
+  border-radius: 10px;
+  background: var(--layer);
+  color: var(--ink);
+  cursor: pointer;
+}
+.settings-actions button:disabled { opacity: .6; cursor: default; }
+.settings-actions button:enabled:is(:hover,:focus-visible) {
+  border-color: var(--accent);
+  background: var(--nw-active-bg);
+}
+.settings-actions button > .anticon { color: var(--accent); font-size: 20px; }
+.settings-actions button > .anticon-right { font-size: 11px; color:var(--muted); }
+.settings-actions small { display:block; color:var(--soft); font-size:12px; margin-top:3px; }
+.settings-actions strong { font: 600 15px var(--ui-font); }
+.settings-modal .ant-tabs-nav { margin-bottom: 12px; }
+@media(max-height:750px){
+  .settings-modal .settings-panel { gap:12px; }
+  .settings-modal .settings-field { gap:6px; }
+  .settings-actions button { padding-block:10px; }
+  .settings-modal .workspace-locations { padding-block:6px; }
+  .settings-modal .ant-tabs-nav { margin-bottom: 6px; }
+}
+@media(max-width:680px){ .settings-actions { grid-template-columns:1fr; } }

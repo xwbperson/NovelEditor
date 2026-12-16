@@ -1,3 +1,4 @@
+import type {Activity} from '@shared/types/studio';
 import { lastChapter, rememberChapter } from '../features/shelf/readingPosition';
 import { extractPlainText } from '@shared/utils/tiptap';
 import { create } from 'zustand';
@@ -88,7 +89,7 @@ type WorkshopState = {
   saveState: SaveState;
   loading: boolean;
   errorMessage?: string;
-  loadProjects: () => Promise<void>;
+  loadProjects: (options?: { background?: boolean }) => Promise<void>;
   createProject: (input: { name: string; author?: string; description?: string; coverImage?: string | null }) => Promise<void>;
   openProject: (projectId: string, targetChapterId?: string) => Promise<void>;
   updateProject: (input: { projectId: string; name: string; author?: string; description?: string; coverImage?: string | null }) => Promise<void>;
@@ -102,7 +103,7 @@ type WorkshopState = {
   createChapter: (volumeId: string, title?: string, afterChapterId?: string) => Promise<void>;
   splitChapter: (input: SplitChapterInput) => Promise<void>;
   selectChapter: (chapterId: string) => Promise<void>;
-  saveChapter: (contentJson: unknown, draftId?: string) => Promise<void>;
+  saveChapter: (contentJson: unknown, draftId?: string, activity?:Activity) => Promise<void>;
   updateChapterTitle: (chapterId: string, title: string) => Promise<void>;
   deleteChapter: (chapterId: string) => Promise<void>;
   loadTodayStats: () => Promise<void>;
@@ -123,13 +124,16 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
   saveState: 'idle',
   loading: false,
 
-  loadProjects: async () => {
-    set({ loading: true, errorMessage: undefined });
+  loadProjects: async ({ background = false } = {}) => {
+    // Refreshing after recovery must not unmount the shelf and its open dialogs.
+    if (!background) set({ loading: true, errorMessage: undefined });
     try {
       const projects = ensureOk(await window.novelWorkshop.project.list());
-      set({ projects, loading: false });
+      set({ projects });
     } catch (error) {
-      set({ errorMessage: error instanceof Error ? error.message : '加载项目失败', loading: false });
+      set({ errorMessage: error instanceof Error ? error.message : '加载项目失败' });
+    } finally {
+      if (!background) set({ loading: false });
     }
   },
 
@@ -409,7 +413,7 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
     }
   },
 
-  saveChapter: async (contentJson, draftId) => {
+  saveChapter: async (contentJson, draftId, activity) => {
     const projectId = get().activeProject?.id;
     const chapterId = get().currentChapter?.id;
     if (!projectId || !chapterId) return;
@@ -421,7 +425,7 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
           projectId,
           chapterId,
           contentJson,
-          draftId,
+          draftId, activity,
           clientUpdatedAt: new Date().toISOString()
         })
       );

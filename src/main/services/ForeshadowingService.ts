@@ -74,7 +74,7 @@ const TYPES = new Set<ForeshadowingType>([
 ]);
 const IMPORTANCE = new Set<ForeshadowingImportance>(['main', 'branch', 'detail']);
 const VISIBILITY = new Set<ForeshadowingVisibility>(['hidden', 'subtle', 'normal', 'obvious']);
-const OCCURRENCE_ROLES = new Set<ForeshadowingOccurrenceRole>(['plant', 'hint', 'develop', 'recover']);
+const OCCURRENCE_ROLES = new Set<ForeshadowingOccurrenceRole>(['plant', 'hint', 'develop', 'reveal', 'recover']);
 
 export class ForeshadowingService {
   constructor(private readonly projectService: ProjectService) {}

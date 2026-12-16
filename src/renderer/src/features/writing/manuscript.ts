@@ -1,3 +1,4 @@
+import type { Mark } from '../../../../shared/types/studio';
 import { Extension, type Editor } from '@tiptap/core';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
@@ -6,7 +7,7 @@ import { Fragment, Slice, type Node, type Schema } from '@tiptap/pm/model';
 import { findStringMatchIndexes } from '../../../../shared/utils/tiptap';
 
 type Range = { from: number; to: number };
-type Options = { query: string; caseSensitive: boolean; index: number; spaces: boolean };
+type Options = { annotations?: Mark[]; query: string; caseSensitive: boolean; index: number; spaces: boolean };
 type State = Options & { matches: Range[]; decorations: DecorationSet };
 const key = new PluginKey<State>('manuscript');
 
@@ -35,50 +36,81 @@ export function chapterMatches(doc: Node, query: string, caseSensitive: boolean)
   return matches;
 }
 
+export function locateMark(doc: Node, mark: Mark) {
+  if (!mark.anchor.quote || mark.detached) return undefined;
+  const hits = chapterMatches(doc, mark.anchor.quote, true).filter(
+    (hit) => doc.resolve(hit.from).parent.textContent === mark.context
+  );
+  return hits.length === 1 ? hits[0]!.from + mark.anchor.offset : undefined;
+}
+
 function render(doc: Node, options: Options): State {
   const { query, caseSensitive, spaces } = options;
   const matches = chapterMatches(doc, query, caseSensitive);
   const index = matches.length ? (options.index + matches.length) % matches.length : 0;
   const decorations = matches.map(({ from, to }, i) =>
-    Decoration.inline(from, to, { class: i === index ? 'find-hit find-active' : 'find-hit' }));
-  if (spaces) doc.descendants((node, pos) => {
-    if (node.isTextblock && !node.content.size) {
-      decorations.push(Decoration.node(pos, pos + node.nodeSize, { class: 'blank-line' }));
-    }
-    if (!node.text) return;
-    for (const hit of node.text.matchAll(/[ \t\u00a0\u3000]+/g)) {
-      const from = pos + hit.index!;
-      decorations.push(Decoration.inline(from, from + hit[0].length, { class: 'visible-space' }));
-    }
-  });
-  return { query, caseSensitive, index, spaces, matches, decorations: DecorationSet.create(doc, decorations) };
+    Decoration.inline(from, to, { class: i === index ? 'find-hit find-active' : 'find-hit' })
+  );
+  if (spaces)
+    doc.descendants((node, pos) => {
+      if (node.isTextblock && !node.content.size) {
+        decorations.push(Decoration.node(pos, pos + node.nodeSize, { class: 'blank-line' }));
+      }
+      if (!node.text) return;
+      for (const hit of node.text.matchAll(/[ \t\u00a0\u3000]+/g)) {
+        const from = pos + hit.index!;
+        decorations.push(Decoration.inline(from, from + hit[0].length, { class: 'visible-space' }));
+      }
+    });
+  for (const mark of options.annotations ?? []) {
+    const pos = locateMark(doc, mark);
+    if (pos === undefined) continue;
+    const start = pos - mark.anchor.offset;
+    decorations.push(
+      Decoration.inline(start, start + mark.anchor.quote.length, {
+        class: 'annotated-text',
+        title: mark.kind + ' · ' + mark.text
+      })
+    );
+  }
+  return {
+    annotations: options.annotations,
+    query,
+    caseSensitive,
+    index,
+    spaces,
+    matches,
+    decorations: DecorationSet.create(doc, decorations)
+  };
 }
 
 export const Manuscript = Extension.create({
   name: 'manuscript',
   addProseMirrorPlugins() {
-    return [new Plugin<State>({
-      key,
-      state: {
-        init: (_, state) => render(state.doc, { query: '', caseSensitive: false, index: 0, spaces: false }),
-        apply(tr, old) {
-          const patch = tr.getMeta(key) as Partial<Options> | undefined;
-          if (!patch && !tr.docChanged) return old;
-          if (!patch && !old.query && !old.spaces) return old;
-          return render(tr.doc, { ...old, ...patch });
+    return [
+      new Plugin<State>({
+        key,
+        state: {
+          init: (_, state) => render(state.doc, { query: '', caseSensitive: false, index: 0, spaces: false }),
+          apply(tr, old) {
+            const patch = tr.getMeta(key) as Partial<Options> | undefined;
+            if (!patch && !tr.docChanged) return old;
+            if (!patch && !old.query && !old.spaces && !old.annotations?.length) return old;
+            return render(tr.doc, { ...old, ...patch });
+          }
+        },
+        props: {
+          decorations(state) {
+            const list = key.getState(state)!.decorations;
+            const { $head, empty } = state.selection;
+            if (!empty || !$head.depth || !$head.parent.isTextblock) return list;
+            return list.add(state.doc, [
+              Decoration.node($head.before(), $head.after(), { class: 'writing-line' })
+            ]);
+          }
         }
-      },
-      props: {
-        decorations(state) {
-          const list = key.getState(state)!.decorations;
-          const { $head, empty } = state.selection;
-          if (!empty || !$head.depth || !$head.parent.isTextblock) return list;
-          return list.add(state.doc, [
-            Decoration.node($head.before(), $head.after(), { class: 'writing-line' })
-          ]);
-        }
-      }
-    })];
+      })
+    ];
   }
 });
 
@@ -104,6 +136,7 @@ export function replaceMatches(editor: Editor, replacement: string, all: boolean
   const tr = closeHistory(editor.state.tr);
   // Apply from the end so positions refer to the same snapshot. Never parse replacement as HTML.
   const targets = all ? matches.slice().reverse() : [current];
+  tr.setMeta('replacements', targets.length);
   for (const { from, to } of targets) {
     const marks = tr.doc.resolve(from).nodeAfter?.marks;
     if (replacement) tr.replaceWith(from, to, tr.doc.type.schema.text(replacement, marks));
@@ -112,13 +145,14 @@ export function replaceMatches(editor: Editor, replacement: string, all: boolean
   editor.view.dispatch(tr);
   editor.view.dispatch(closeHistory(editor.state.tr));
   const after = manuscriptState(editor).matches;
-  const next = after.findIndex(hit => hit.from >= current.from + replacement.length);
+  const next = after.findIndex((hit) => hit.from >= current.from + replacement.length);
   showMatches(editor, { index: all || next < 0 ? 0 : next });
   return targets.length;
 }
 
 export function plainSlice(schema: Schema, text: string): Slice {
-  const lines = text.split(/\r\n?|\n/).map(line =>
-    schema.nodes.paragraph!.create(null, line ? schema.text(line) : null));
+  const lines = text
+    .split(/\r\n?|\n/)
+    .map((line) => schema.nodes.paragraph!.create(null, line ? schema.text(line) : null));
   return Slice.maxOpen(Fragment.fromArray(lines));
 }

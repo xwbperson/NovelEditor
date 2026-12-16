@@ -1,9 +1,11 @@
 import { resolve } from 'node:path';
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite';
 import react from '@vitejs/plugin-react';
+import { buildContracts } from './src/main/ipc/buildContracts';
 
 export default defineConfig({
   main: {
+    define: { __IPC_INPUTS__: JSON.stringify(buildContracts()) },
     plugins: [externalizeDepsPlugin()]
   },
   preload: {

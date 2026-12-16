@@ -1,15 +1,17 @@
+import { pairs } from '../db/plotMigration';
 import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { withProjectDatabase } from '../db/connection';
 import { refreshForeshadowingStatuses } from './foreshadowingIntegrity';
 
 const titles = {
-  chapters: '章节', volumes: '卷', characters: '角色', outline_nodes: '大纲',
+  plot_lines: '剧情线', chapters: '章节', volumes: '卷', characters: '角色', outline_nodes: '大纲',
   timeline_events: '时间线事件', foreshadowings: '伏笔', foreshadowing_occurrences: '伏笔记录',
   worldview_categories: '世界观分类', worldview_entries: '世界观条目'
 };
 type RootTable = keyof typeof titles;
 const tables = new Set([
+  ...pairs.map(pair => pair[2]), 'chapter_revisions','pinned_versions','chapter_plans', 'plot_beats', 'planned_planting', 'outline_levels', 'event_details', 'occurrence_anchors',
   ...Object.keys(titles), 'chapter_notes', 'chapter_characters', 'chapter_outline_nodes',
   'chapter_timeline_events', 'chapter_versions', 'chapter_drafts', 'character_attributes',
   'character_milestones', 'character_relationships', 'character_foreshadowings', 'timeline_event_characters'

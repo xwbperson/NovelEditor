@@ -24,7 +24,7 @@ import {
 import { sanitizeChapterName } from './numbering';
 import { ProjectService } from './ProjectService';
 import { CHAPTER_SUMMARY_COLUMNS, mapChapter, mapChapterDetail } from './rowMappers';
-import { getWritingDailyStats, recordWritingDailyStats } from './WritingStatsService';
+import { recordActivity, getWritingDailyStats, recordWritingDailyStats } from './WritingStatsService';
 
 export class ChapterService {
   constructor(private readonly projectService: ProjectService) {}
@@ -206,6 +206,7 @@ export class ChapterService {
             .run(input.draftId, chapterId, json);
         }
         const wordDelta = wordCount - Number(existingChapter.word_count ?? 0);
+        if(input.activity)recordActivity(db,now,input.activity);
         todayStats = recordWritingDailyStats(db, projectId, wordDelta, now);
         this.projectService.touchProject(db, projectId, now);
       });

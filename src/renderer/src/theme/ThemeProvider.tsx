@@ -1,12 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { MoonOutlined, ReadOutlined, SunOutlined } from '@ant-design/icons';
+import { DownOutlined, SkinOutlined, MoonOutlined, ReadOutlined, SunOutlined } from '@ant-design/icons';
 import { App as AntApp, Button, ConfigProvider, Dropdown, theme } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import { applyPalette, themes, resolveTheme } from './catalog';
 import type { WorkshopTheme } from './palette';
 
 const storageKey = 'novel-workshop-theme';
-const icon = (t: WorkshopTheme) => t.scheme === 'dark' ? <MoonOutlined /> : t.id === 'light' ? <SunOutlined /> : <ReadOutlined />;
+const icon = (t: WorkshopTheme) =>
+  t.scheme === 'dark' ? <MoonOutlined /> : t.id === 'light' ? <SunOutlined /> : <ReadOutlined />;
 const ThemeContext = createContext<{ mode: WorkshopTheme; setTheme: (value: WorkshopTheme) => void } | null>(null);
 
 function storedMode(): WorkshopTheme {
@@ -43,16 +44,31 @@ export function ThemeProvider({ children }: { children: ReactNode }): JSX.Elemen
     return {
       algorithm: mode.scheme === 'dark' ? theme.darkAlgorithm : theme.defaultAlgorithm,
       token: {
-        colorPrimary: ui.button.primary, colorInfo: colors.accent, colorSuccess: colors.success,
-        colorWarning: colors.warning, colorError: colors.danger, colorTextBase: colors.ink,
-        colorBgBase: colors.bg, colorBgContainer: colors.surface, colorBgElevated: colors.surface,
-        colorText: colors.ink, colorTextSecondary: colors.soft, colorTextPlaceholder: ui.field.placeholder,
+        colorPrimary: ui.button.primary,
+        colorInfo: colors.accent,
+        colorSuccess: colors.success,
+        colorWarning: colors.warning,
+        colorError: colors.danger,
+        colorTextBase: colors.ink,
+        colorBgBase: colors.bg,
+        colorBgContainer: colors.surface,
+        colorBgElevated: colors.surface,
+        colorText: colors.ink,
+        colorTextSecondary: colors.soft,
+        colorTextPlaceholder: ui.field.placeholder,
         colorBorder: ui.field.border,
-        colorPrimaryText: colors.accent, borderRadius: 8, controlHeight: 35,
+        colorPrimaryText: colors.accent,
+        borderRadius: 8,
+        controlHeight: 35,
         fontFamily: '"Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif'
       },
       components: {
-        Button: { primaryColor: ui.button.text, defaultBg: ui.button.secondary, primaryShadow: 'none', defaultShadow: 'none' },
+        Button: {
+          primaryColor: ui.button.text,
+          defaultBg: ui.button.secondary,
+          primaryShadow: 'none',
+          defaultShadow: 'none'
+        },
         Input: { colorBgContainer: ui.field.background, activeBorderColor: ui.field.focus },
         Modal: { contentBg: ui.dialog.background, headerBg: ui.dialog.background, titleColor: ui.dialog.text },
         Table: { headerBg: ui.table.header, rowHoverBg: ui.table.hover, colorBgContainer: ui.table.row }
@@ -61,7 +77,9 @@ export function ThemeProvider({ children }: { children: ReactNode }): JSX.Elemen
   }, [mode]);
   return (
     <ThemeContext.Provider value={value}>
-      <ConfigProvider locale={zhCN} theme={antdTheme}><AntApp>{children}</AntApp></ConfigProvider>
+      <ConfigProvider locale={zhCN} theme={antdTheme}>
+        <AntApp>{children}</AntApp>
+      </ConfigProvider>
     </ThemeContext.Provider>
   );
 }
@@ -74,24 +92,64 @@ function useWorkshopTheme() {
 
 export function ThemePicker() {
   const { mode, setTheme } = useWorkshopTheme();
+  const [open, setOpen] = useState(false);
   return (
-    <div className="theme-picker" role="group" aria-label="界面主题">
-      {themes.map(item => (
-        <button key={item.id} type="button" aria-pressed={item === mode} onClick={() => setTheme(item)}>
-          {icon(item)}{item.name}
-        </button>
-      ))}
-    </div>
+    <Dropdown
+      trigger={['click']}
+      placement="topLeft"
+      open={open}
+      onOpenChange={setOpen}
+      menu={{
+        selectable: true,
+        selectedKeys: [mode.id],
+        items: themes.map((item) => ({
+          key: item.id,
+          label: item.name,
+          icon: (
+            <span
+              className="theme-swatch"
+              aria-hidden
+              style={{ background: item.colors.bg, boxShadow: 'inset 0 0 0 4px ' + item.colors.accent }}
+            />
+          ),
+          onClick: () => {
+            setTheme(item);
+            setOpen(false);
+          }
+        }))
+      }}
+    >
+      <button
+        type="button"
+        className="theme-picker"
+        aria-label={'切换主题，当前为' + mode.name}
+        aria-expanded={open}
+        aria-haspopup="menu"
+      >
+        <SkinOutlined />
+        主题<span className="theme-current">{mode.name}</span>
+        <DownOutlined />
+      </button>
+    </Dropdown>
   );
 }
 
 export function ThemeToggle({ className = '', iconOnly }: { className?: string; iconOnly?: boolean }) {
   const { mode, setTheme } = useWorkshopTheme();
   return (
-    <Dropdown trigger={['click']} menu={{
-      selectable: true, selectedKeys: [mode.id],
-      items: themes.map(item => ({ key: item.id, label: item.name, icon: icon(item), onClick: () => setTheme(item) }))
-    }}>
+    <Dropdown
+      trigger={['click']}
+      menu={{
+        selectable: true,
+        selectedKeys: [mode.id],
+        items: themes.map((item) => ({
+          key: item.id,
+          label: item.name,
+          icon: icon(item),
+          onClick: () => setTheme(item)
+        }))
+      }}
+    >
       <Button className={'theme-toggle-button ' + className} aria-label="切换主题" icon={icon(mode)}>
         {iconOnly ? null : mode.name}
       </Button>

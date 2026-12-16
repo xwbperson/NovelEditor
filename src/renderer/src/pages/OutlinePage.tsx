@@ -1,11 +1,12 @@
-import { useSectionSave } from '../features/writing/useSectionSave';
+import { OutlineExtras, OutlineOrder } from '../features/plot/PlotExtras';
+import { usePlot } from '../features/plot/context';
+import { useOutlineForm, type OutlineFormValue } from '../features/outline/useOutlineForm';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { App, Button, Dropdown, Empty, Form, Input, Modal, Select, Space, Tag, Typography } from 'antd';
 import type { MenuProps } from 'antd';
 import { AimOutlined, DeleteOutlined, EnvironmentOutlined, PlusOutlined, SaveOutlined } from '@ant-design/icons';
-import type { OutlineNode, OutlineStatus, VolumeSummary } from '@shared/types/domain';
-import { chapterDisplayTitle, volumeDisplayTitle } from '@shared/utils/numbering';
+import type { OutlineNode, VolumeSummary } from '@shared/types/domain';
 import { LinkedChapters } from '../components/LinkedChapters';
 
 type OutlinePageProps = {
@@ -15,158 +16,28 @@ type OutlinePageProps = {
   onOpenChapter: (chapterId: string) => void;
 };
 
-type OutlineFormValue = {
-  title: string;
-  status: OutlineStatus;
-  linkedChapterIds?: string[];
-  content?: string;
-};
-
-type OutlineTreeNode = {
-  node: OutlineNode;
-  children: OutlineTreeNode[];
-};
-
-type OutlineEdgePath = {
-  key: string;
-  d: string;
-  arrow: string;
-  status: OutlineStatus;
-};
-
-type OutlineCanvasSize = {
-  width: number;
-  height: number;
-};
-
-type OutlineViewport = {
-  x: number;
-  y: number;
-  scale: number;
-};
-
-type OutlinePanState = {
-  pointerId: number;
-  startX: number;
-  startY: number;
-  originX: number;
-  originY: number;
-};
-
-type OutlineNodeAction = 'add-sibling' | 'add-child' | 'delete';
-
-const DEFAULT_OUTLINE_VIEWPORT: OutlineViewport = { x: 0, y: 0, scale: 1 };
-const MIN_OUTLINE_SCALE = 0.5;
-const MAX_OUTLINE_SCALE = 1.8;
-const LOCATE_ROOT_TOP_OFFSET = 72;
-
-const statusOptions: Array<{ value: OutlineStatus; label: string }> = [
-  { value: 'idea', label: '想法' },
-  { value: 'planned', label: '已规划' },
-  { value: 'writing', label: '写作中' },
-  { value: 'done', label: '已完成' },
-  { value: 'discarded', label: '废弃' }
-];
-
-const statusMeta: Record<OutlineStatus, { label: string; color: string }> = {
-  idea: { label: '想法', color: 'default' },
-  planned: { label: '已规划', color: 'processing' },
-  writing: { label: '写作中', color: 'warning' },
-  done: { label: '已完成', color: 'success' },
-  discarded: { label: '废弃', color: 'error' }
-};
-
-function buildOutlineTree(nodes: OutlineNode[]): OutlineTreeNode[] {
-  const byParent = new Map<string, OutlineNode[]>();
-  const sortedNodes = [...nodes].sort((a, b) => {
-    if ((a.parentId ?? '') !== (b.parentId ?? '')) {
-      return (a.parentId ?? '').localeCompare(b.parentId ?? '');
-    }
-    if (a.sortOrder !== b.sortOrder) {
-      return a.sortOrder - b.sortOrder;
-    }
-    return a.createdAt.localeCompare(b.createdAt);
-  });
-
-  for (const node of sortedNodes) {
-    const parentKey = node.parentId ?? 'root';
-    byParent.set(parentKey, [...(byParent.get(parentKey) ?? []), node]);
-  }
-
-  const toTree = (parentKey: string): OutlineTreeNode[] =>
-    (byParent.get(parentKey) ?? []).map((node) => ({
-      node,
-      children: toTree(node.id)
-    }));
-
-  return toTree('root');
-}
-
-function chapterOptions(volumes: VolumeSummary[]): Array<{ value: string; label: string }> {
-  return volumes.flatMap((volume, volumeIndex) =>
-    (volume.chapters ?? []).map((chapter, chapterIndex) => ({
-      value: chapter.id,
-      label: `${volumeDisplayTitle(volumeIndex + 1, volume.title)} / ${chapterDisplayTitle(chapterIndex + 1, chapter.title)}`
-    }))
-  );
-}
-
-function placeNodeAfter(nodes: OutlineNode[], nodeId: string, afterNodeId: string): OutlineNode[] {
-  const node = nodes.find((item) => item.id === nodeId);
-  const afterNode = nodes.find((item) => item.id === afterNodeId);
-  if (!node || !afterNode || (node.parentId ?? null) !== (afterNode.parentId ?? null)) {
-    return nodes;
-  }
-
-  const siblingIds = nodes
-    .filter((item) => (item.parentId ?? null) === (afterNode.parentId ?? null) && item.id !== nodeId)
-    .sort((a, b) => {
-      if (a.sortOrder !== b.sortOrder) {
-        return a.sortOrder - b.sortOrder;
-      }
-      return a.createdAt.localeCompare(b.createdAt);
-    })
-    .map((item) => item.id);
-  const afterIndex = siblingIds.indexOf(afterNodeId);
-  if (afterIndex < 0) {
-    return nodes;
-  }
-
-  const orderedSiblingIds = [
-    ...siblingIds.slice(0, afterIndex + 1),
-    nodeId,
-    ...siblingIds.slice(afterIndex + 1)
-  ];
-  const sortOrderById = new Map(orderedSiblingIds.map((id, index) => [id, index]));
-
-  return nodes.map((item) => {
-    const sortOrder = sortOrderById.get(item.id);
-    return sortOrder === undefined ? item : { ...item, sortOrder };
-  });
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
-}
-
-function canStartCanvasPan(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) {
-    return false;
-  }
-
-  return !target.closest(
-    '.outline-flow-card, .outline-node-title-input, button, input, textarea, .ant-select, .ant-dropdown, .ant-modal'
-  );
-}
-
-function blurActiveElement(): void {
-  const activeElement = document.activeElement;
-  if (activeElement instanceof HTMLElement) {
-    activeElement.blur();
-  }
-}
-
+import {
+  type OutlineTreeNode,
+  type OutlineEdgePath,
+  type OutlineCanvasSize,
+  type OutlineViewport,
+  type OutlinePanState,
+  type OutlineNodeAction,
+  DEFAULT_OUTLINE_VIEWPORT,
+  MIN_OUTLINE_SCALE,
+  MAX_OUTLINE_SCALE,
+  LOCATE_ROOT_TOP_OFFSET,
+  statusOptions,
+  statusMeta,
+  buildOutlineTree,
+  chapterOptions,
+  placeNodeAfter,
+  clamp,
+  canStartCanvasPan,
+  blurActiveElement
+} from '../features/outline/layout';
 export function OutlinePage({ projectId, volumes, focusNodeId, onOpenChapter }: OutlinePageProps): JSX.Element {
+  const { plot, refresh } = usePlot();
   const { message, modal } = App.useApp();
   const [form] = Form.useForm<OutlineFormValue>();
   const [nodes, setNodes] = useState<OutlineNode[]>([]);
@@ -194,6 +65,7 @@ export function OutlinePage({ projectId, volumes, focusNodeId, onOpenChapter }: 
     const result = await window.novelWorkshop.outline.list(projectId);
     if (result.ok) {
       setNodes(result.data);
+      refresh();
       setSelectedId((current) => current ?? result.data[0]?.id);
       return result.data;
     }
@@ -573,7 +445,11 @@ export function OutlinePage({ projectId, volumes, focusNodeId, onOpenChapter }: 
 
   const nodeMenu = (node: OutlineNode): MenuProps => ({
     items: [
-      { key: 'add-sibling', label: node.parentId ? '在右侧添加同级节点' : '在右侧添加主线节点', icon: <PlusOutlined /> },
+      {
+        key: 'add-sibling',
+        label: node.parentId ? '在右侧添加同级节点' : '在右侧添加主线节点',
+        icon: <PlusOutlined />
+      },
       { key: 'add-child', label: '添加子节点', icon: <PlusOutlined /> },
       { type: 'divider' },
       { key: 'delete', label: '删除', danger: true, icon: <DeleteOutlined /> }
@@ -591,23 +467,7 @@ export function OutlinePage({ projectId, volumes, focusNodeId, onOpenChapter }: 
     setDetailNodeId(node.id);
   };
 
-  const autosave = useSectionSave(detailNodeId, '大纲', async latest => {
-    if (!detailNode) return;
-
-    const value = await form.validateFields();
-    if (!value.title?.trim()) throw new Error('请输入节点名称');
-    const result = await window.novelWorkshop.outline.update({
-      projectId,
-      nodeId: detailNode.id,
-      title: value.title,
-      status: value.status,
-      linkedChapterIds: value.linkedChapterIds ?? [],
-      content: value.content
-    });
-
-    if (!result.ok) throw new Error(result.error.message);
-    if (latest()) setNodes(items => items.map(item => item.id === result.data.id ? result.data : item));
-  });
+  const autosave = useOutlineForm(projectId, detailNode, form, setNodes);
 
   const renderOutlineTreeNode = (treeNode: OutlineTreeNode): JSX.Element => {
     const node = treeNode.node;
@@ -640,7 +500,10 @@ export function OutlinePage({ projectId, volumes, focusNodeId, onOpenChapter }: 
         type="button"
         onClick={() => openNodeDetail(node)}
       >
-        <span className="outline-flow-title">{node.title}</span>
+        <span className="outline-flow-title">
+          {plot.levels[node.id] ? plot.levels[node.id] + ' · ' : ''}
+          {node.title}
+        </span>
       </button>
     );
 
@@ -677,6 +540,7 @@ export function OutlinePage({ projectId, volumes, focusNodeId, onOpenChapter }: 
           <Typography.Text type="secondary">用剧情地图管理主线、分支和节点详情</Typography.Text>
         </div>
         <Space>
+          <OutlineOrder nodes={nodes} refresh={load} />
           <Button type="primary" icon={<PlusOutlined />} onClick={() => void createNode()}>
             新建主线
           </Button>
@@ -685,7 +549,9 @@ export function OutlinePage({ projectId, volumes, focusNodeId, onOpenChapter }: 
 
       <section className="outline-page-workspace">
         <div className="outline-flow-head outline-page-toolbar">
-          <Typography.Text type="secondary">右键节点可以新增同级、添加子节点或删除；点击节点查看详情。</Typography.Text>
+          <Typography.Text type="secondary">
+            右键节点可以新增同级、添加子节点或删除；点击节点查看详情。
+          </Typography.Text>
           <Space size={[6, 6]} wrap>
             {statusOptions.map((status) => (
               <Tag key={status.value} className={`outline-status-tag status-${status.value}`}>
@@ -762,7 +628,13 @@ export function OutlinePage({ projectId, volumes, focusNodeId, onOpenChapter }: 
         width={680}
         onCancel={() => void autosave.run(() => setDetailNodeId(undefined))}
         footer={[
-          <Button key="delete" danger icon={<DeleteOutlined />} disabled={!detailNode} onClick={() => detailNode && deleteNode(detailNode)}>
+          <Button
+            key="delete"
+            danger
+            icon={<DeleteOutlined />}
+            disabled={!detailNode}
+            onClick={() => detailNode && deleteNode(detailNode)}
+          >
             删除
           </Button>,
           <Button key="cancel" onClick={() => void autosave.run(() => setDetailNodeId(undefined))}>
@@ -778,8 +650,11 @@ export function OutlinePage({ projectId, volumes, focusNodeId, onOpenChapter }: 
             <div className="outline-detail-title-row">
               <Typography.Text type="secondary">{autosave.text}</Typography.Text>
               <Typography.Title level={4}>{detailNode.title}</Typography.Title>
-              <Tag className={`outline-status-tag status-${detailNode.status}`}>{statusMeta[detailNode.status].label}</Tag>
+              <Tag className={`outline-status-tag status-${detailNode.status}`}>
+                {statusMeta[detailNode.status].label}
+              </Tag>
             </div>
+            <OutlineExtras key={detailNode.id} node={detailNode} />
             <Form form={form} onValuesChange={autosave.stage} layout="vertical" initialValues={{ status: 'idea' }}>
               <Form.Item name="title" label="节点名称" rules={[{ required: true, message: '请输入节点名称' }]}>
                 <Input maxLength={120} />

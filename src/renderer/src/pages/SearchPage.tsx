@@ -1,3 +1,4 @@
+import { usePlot } from '../features/plot/context';
 import { useEffect, useMemo, useState } from 'react';
 import { App, Empty, Input, List, Select, Space, Tag, Typography } from 'antd';
 import { SearchOutlined } from '@ant-design/icons';
@@ -9,6 +10,7 @@ export type SearchMemory = { query: string; scope: SearchScope; target?: string 
 
 type SearchPageProps = {
   memory: SearchMemory;
+  onOpenTask:(id:string)=>void;
   projectId: string;
   onOpenChapter: (chapterId: string, query?: string) => void;
   onOpenOutline: (nodeId: string) => void;
@@ -21,6 +23,9 @@ type SearchPageProps = {
 
 const scopeOptions: Array<{ value: SearchScope; label: string }> = [
   { value: 'all', label: '全部' },
+  {value:'task',label:'创作任务'},
+  { value: 'line', label: '剧情线' },
+  { value: 'idea', label: '灵感' },
   { value: 'chapter', label: '正文' },
   { value: 'note', label: '备注' },
   { value: 'profile', label: '作品资料' },
@@ -32,7 +37,7 @@ const scopeOptions: Array<{ value: SearchScope; label: string }> = [
 ];
 
 const typeLabels: Record<SearchResultType, string> = {
-  chapter: '正文',
+  task:'任务',line:'剧情线', idea:'灵感', chapter: '正文',
   note: '备注',
   profile: '作品资料',
   worldview: '世界观',
@@ -43,7 +48,7 @@ const typeLabels: Record<SearchResultType, string> = {
 };
 
 const typeColors: Record<SearchResultType, string> = {
-  chapter: 'green',
+  task:'cyan',line:'blue', idea:'gold', chapter: 'green',
   note: 'gold',
   profile: 'geekblue',
   worldview: 'lime',
@@ -61,7 +66,7 @@ function highlight(value: string, query: string) {
 }
 
 export function SearchPage({
-  projectId, memory,
+  projectId, memory,onOpenTask,
   onOpenChapter,
   onOpenOutline,
   onOpenCharacter,
@@ -70,6 +75,7 @@ export function SearchPage({
   onOpenWorldview,
   onOpenForeshadowing
 }: SearchPageProps): JSX.Element {
+  const {navigate}=usePlot();
   const { message } = App.useApp();
   const [query, setQuery] = useState(memory.query);
   const [scope, setScope] = useState<SearchScope>(memory.scope);
@@ -124,7 +130,7 @@ export function SearchPage({
 
   const description = useMemo(() => {
     if (!trimmedQuery) {
-      return '输入关键词搜索正文、作品资料、世界观、大纲、角色、时间线和伏笔';
+      return '输入关键词搜索正文、灵感、剧情线、作品资料、世界观、大纲、角色、时间线和伏笔';
     }
     if (results.length === 0 && !loading) {
       return '没有找到匹配内容';
@@ -134,6 +140,11 @@ export function SearchPage({
 
   const openResult = (result: SearchResult): void => {
     memory.target = result.type + result.targetId;
+    if(result.type==='task'){onOpenTask(result.targetId);return;}
+    if(result.type==='idea'||result.type==='line'){
+      void navigate({kind:result.type,id:result.targetId});
+      return;
+    }
     if (result.type === 'chapter' || result.type === 'note') {
       onOpenChapter(result.chapterId ?? result.targetId, result.type === 'chapter' ? trimmedQuery : undefined);
       return;

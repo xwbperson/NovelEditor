@@ -8,14 +8,14 @@ import { readJson, writeJson } from './jsonFile';
 
 export const DEFAULT_WORKSPACE = 'D:\\Project\\91_LocalAppData\\NovelWriting';
 const FORMAT = 'novel-workshop/1';
-const MANAGED_DIRS = ['作品', '回收站', '导出数据', '自动备份', '应用数据'];
+export const MANAGED_DIRS = ['作品', '回收站', '导出数据', '自动备份', '应用数据'];
 export type WorkspaceAction = 'open' | 'copy' | 'new';
 
 export function samePath(a: string, b: string): boolean {
   return path.relative(a, b) === '';
 }
 
-function inside(root: string, child: string): boolean {
+export function inside(root: string, child: string): boolean {
   const relative = path.relative(root, child);
   return !path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep);
 }

@@ -5,7 +5,7 @@ import { withProjectDatabase } from '../db/connection';
 import { ProjectService } from './ProjectService';
 
 const SEARCH_TYPES = new Set<SearchResultType>([
-  'chapter',
+  'task', 'idea', 'line', 'chapter',
   'note',
   'profile',
   'worldview',
@@ -33,12 +33,42 @@ export class SearchService {
     return withProjectDatabase(projectPath, (db) => {
       const results: SearchResult[] = [];
 
+      if(scope==='all'||scope==='task'){
+        const rows=db.prepare('SELECT payload FROM writing_tasks').pluck().all() as string[];
+        for(const raw of rows){
+          const task=JSON.parse(raw) as import('../../shared/types/studio').Task;
+          const hit=[task.title,task.notes,task.state].find(value=>value.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
+          if(hit)results.push({id:'task:'+task.id,type:'task',projectId,title:task.title,subtitle:'任务 / '+task.state,
+            targetId:task.id,updatedAt:task.updatedAt,snippet:makeSnippet(hit,query,'任务记录')});
+        }
+      }
+      if (scope==='all'||scope==='idea'||scope==='line') {
+        for(const kind of ['idea','line'] as const) {
+          if(scope!=='all'&&scope!==kind) continue;
+          const fields = kind==='idea'
+            ? {title:'标题',content:'内容',tags_json:'标签',quote:'原文'}
+            : {title:'名称',category:'类型',goal:'目标',opening:'起点',development:'发展',turn:'转折',climax:'高潮',ending:'结局',beats:'章节推进'};
+          const sql=kind==='idea'?
+            "SELECT id,title,content,tags_json,updated_at,json_extract(source_json,'$.quote') AS quote FROM ideas WHERE trashed=0 ORDER BY updated_at DESC":
+            `SELECT *, (SELECT group_concat(plan||char(10)||actual,char(10)) FROM plot_beats
+              WHERE line_id=plot_lines.id) AS beats FROM plot_lines WHERE project_id=? ORDER BY updated_at DESC`;
+          const rows=db.prepare(sql).all(...(kind==='idea'?[]:[projectId])) as Record<string,string>[];
+          for(const row of rows) {
+            const hit=Object.entries(fields).find(([key])=>row[key]?.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
+            if(!hit) continue;
+            results.push({id:kind+':'+row.id,projectId,type:kind,targetId:row.id!,
+              title:row.title||row.content!.slice(0,60),updatedAt:row.updated_at!,
+              subtitle:(kind==='idea'?'灵感':'剧情线')+' / '+hit[1],snippet:makeSnippet(row[hit[0]]!,query,hit[1])});
+          }
+        }
+      }
+
       if (scope === 'all' || scope === 'chapter') {
         const rows = db
           .prepare(
             `SELECT id, project_id, title, content_text, updated_at
              FROM chapters
-             WHERE project_id = ? AND (title LIKE ? OR content_text LIKE ?)
+             WHERE project_id = ? AND (title LIKE ? OR ${Array.from(query).length>=3 ? "rowid IN (SELECT rowid FROM manuscript_index WHERE content_text LIKE ?)" : "content_text LIKE ?"})
              ORDER BY updated_at DESC
              LIMIT 80`
           )
@@ -340,14 +370,17 @@ export class SearchService {
       if (scope === 'all' || scope === 'timeline') {
         const rows = db
           .prepare(
-            `SELECT id, project_id, title, story_time_label, lane_name, description, updated_at
+            `SELECT id, project_id, title, story_time_label, lane_name, description, updated_at,
+               (SELECT cause||char(10)||place||char(10)||process||char(10)||outcome||char(10)||impact||char(10)||stage
+                FROM event_details WHERE id=timeline_events.id) AS extra
              FROM timeline_events
              WHERE project_id = ?
-               AND (title LIKE ? OR story_time_label LIKE ? OR lane_name LIKE ? OR description LIKE ?)
+               AND (title LIKE ? OR story_time_label LIKE ? OR lane_name LIKE ? OR description LIKE ? OR extra LIKE ?)
              ORDER BY updated_at DESC
              LIMIT 80`
           )
-          .all(projectId, like, like, like, like) as Array<{
+          .all(projectId, like, like, like, like, like) as Array<{
+          extra: string;
           id: string;
           project_id: string;
           title: string;
@@ -365,7 +398,7 @@ export class SearchService {
             title: row.title,
             subtitle: [row.lane_name || '时间线', row.story_time_label].filter(Boolean).join(' / '),
             snippet: makeSnippet(
-              `${row.title}\n${row.lane_name}\n${row.story_time_label}\n${row.description}`,
+              `${row.title}\n${row.lane_name}\n${row.story_time_label}\n${row.description}\n${row.extra??""}`,
               query,
               '时间线命中'
             ),

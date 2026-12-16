@@ -1,3 +1,8 @@
+import { useLayoutEffect } from 'react';
+import { useStudio } from '../features/writing/studio';
+import { Cleanup, measureEdit, pairInput } from '../features/writing/editing';
+import { readFormat } from '../features/writing/editorPreferences';
+import type { Activity } from '@shared/types/studio';
 import { closeHistory } from '@tiptap/pm/history';
 import { TextSelection } from '@tiptap/pm/state';
 import { captureIdea, locateIdea } from '../features/creation/ideaSource';
@@ -5,9 +10,21 @@ import type { IdeaSource } from '@shared/types/creation';
 import { BulbOutlined } from '@ant-design/icons';
 import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
 import {
-  UndoOutlined, RedoOutlined, BoldOutlined, ItalicOutlined, SearchOutlined, UnderlineOutlined,
-  StrikethroughOutlined, OrderedListOutlined, UnorderedListOutlined, MoreOutlined, ClearOutlined,
-  LeftOutlined, RightOutlined, VerticalAlignBottomOutlined, VerticalAlignTopOutlined
+  UndoOutlined,
+  RedoOutlined,
+  BoldOutlined,
+  ItalicOutlined,
+  SearchOutlined,
+  UnderlineOutlined,
+  StrikethroughOutlined,
+  OrderedListOutlined,
+  UnorderedListOutlined,
+  MoreOutlined,
+  ClearOutlined,
+  LeftOutlined,
+  RightOutlined,
+  VerticalAlignBottomOutlined,
+  VerticalAlignTopOutlined
 } from '@ant-design/icons';
 import { SplitChapter, type SplitPreview } from '../features/writing/SplitChapter';
 import { splitChapter } from '@shared/utils/splitChapter';
@@ -35,7 +52,7 @@ export type ChapterEditorHandle = {
 type ChapterEditorProps = {
   chapter?: ChapterDetail;
   onOpenTextReplace: (values: FindValues) => void;
-  onDirty: (contentJson: unknown, wordCount: number) => void;
+  onDirty: (contentJson: unknown, wordCount: number, activity: Activity) => void;
   onIdea: () => void;
   canSplit: boolean;
   saveNow: () => Promise<void>;
@@ -48,40 +65,84 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
     const { message } = App.useApp();
     const [preview, setPreview] = useState<SplitPreview>();
     const [search, setSearch] = useState<FindSession>();
-    const plain = useRef(false);
+    const studio = useStudio();
+    const prefs = useRef<ReturnType<typeof readFormat>>();
+    const [cleanup, setCleanup] = useState(false);
+    const last = useRef(0);
+    const warned = useRef(false);
+    const final = chapter && studio.state.plans[chapter.id]?.phase === '定稿';
+    if (!final) warned.current = false;
     // Remount only on chapter change or external replacement, never on save receipts.
     const editor = useEditor({
       extensions: [StarterKit.configure({ heading: { levels: [1, 2, 3, 4] } }), Underline, Manuscript],
       content: chapter?.contentJson ?? EMPTY_TIPTAP_DOC,
       editorProps: {
-        attributes: { class: 'chapter-editor-content', 'aria-label': '章节正文', role: 'textbox', 'aria-multiline': 'true' },
+        attributes: {
+          class: 'chapter-editor-content',
+          'aria-label': '章节正文',
+          role: 'textbox',
+          'aria-multiline': 'true'
+        },
+        handleTextInput: (view, from, to, text) =>
+          prefs.current ? pairInput(view, from, to, text, prefs.current) : false,
         handleDOMEvents: {
+          blur() {
+            last.current = 0;
+            return false;
+          },
           paste(view, event) {
             const text = event.clipboardData?.getData('text/plain');
-            if (!plain.current || !text || view.state.selection.$from.parent.type.spec.code) return false;
+            if (!prefs.current?.plain || !text || view.state.selection.$from.parent.type.spec.code) return false;
             event.preventDefault();
-            view.dispatch(view.state.tr.replaceSelection(plainSlice(view.state.schema, text)).scrollIntoView());
+            view.dispatch(
+              view.state.tr
+                .replaceSelection(plainSlice(view.state.schema, text))
+                .setMeta('paste', true)
+                .scrollIntoView()
+            );
             return true;
           }
         }
       },
-      onUpdate: ({ editor: active }) => {
+      onUpdate: ({ editor: active, transaction }) => {
+        if (final && !warned.current) {
+          warned.current = true;
+          message.warning('正在修改定稿章节，可在本章计划中改为修订中');
+        }
         const json = active.getJSON();
-        onDirty(json, countTiptapWords(json));
+        const now = performance.now();
+        onDirty(json, countTiptapWords(json), measureEdit(transaction, last.current, now));
+        last.current = now;
+        if (prefs.current?.typewriter && active.isFocused && !active.view.composing) {
+          requestAnimationFrame(() => {
+            if (active.isDestroyed || !active.isFocused) return;
+            const dom = active.view.dom,
+              caret = active.view.coordsAtPos(active.state.selection.head);
+            dom.scrollTop += caret.top - dom.getBoundingClientRect().top - dom.clientHeight / 2;
+          });
+        }
       }
     });
     const { format, change, style } = useFormat(editor);
-    plain.current = format.plain;
+    prefs.current = format;
+    useLayoutEffect(() => {
+      studio.editor.current = editor;
+      return () => {
+        if (studio.editor.current === editor) studio.editor.current = null;
+      };
+    }, [editor, studio.editor]);
     useCursor(editor, chapter?.projectId, chapter?.id);
 
     const find = (expanded: boolean, term?: string) => {
       if (!editor) return;
       const { from, to } = editor.state.selection;
       const selected = to - from <= 200 ? editor.state.doc.textBetween(from, to, '\n') : '';
-      setSearch(old => ({
+      setSearch((old) => ({
         query: term ?? (old?.query || (selected.includes('\n') ? '' : selected)),
-        replacement: old?.replacement ?? '', caseSensitive: old?.caseSensitive ?? false,
-        expanded, request: (old?.request ?? 0) + 1
+        replacement: old?.replacement ?? '',
+        caseSensitive: old?.caseSensitive ?? false,
+        expanded,
+        request: (old?.request ?? 0) + 1
       }));
     };
     const closeFind = () => {
@@ -92,10 +153,12 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
       return true;
     };
     useImperativeHandle(ref, () => ({
-      focus: () => editor?.commands.focus(), find, closeFind,
-      capture: title => editor && chapter ? captureIdea(editor, chapter.id, title) : undefined,
-      locate: source => !!editor && locateIdea(editor, source),
-      insertIdea: content => {
+      focus: () => editor?.commands.focus(),
+      find,
+      closeFind,
+      capture: (title) => (editor && chapter ? captureIdea(editor, chapter.id, title) : undefined),
+      locate: (source) => !!editor && locateIdea(editor, source),
+      insertIdea: (content) => {
         if (!editor) return;
         const { tr, selection, schema } = editor.state;
         if (!selection.$to.parent.isTextblock || selection.$to.parent.type.spec.code) {
@@ -111,16 +174,33 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
     }));
 
     if (!chapter || !editor) {
-      return <div className="editor-empty"><Empty description="创建或选择一个章节后开始写作" /></div>;
+      return (
+        <div className="editor-empty">
+          <Empty description="创建或选择一个章节后开始写作" />
+        </div>
+      );
     }
 
     const { selection, doc } = editor.state;
     const selected = selection.empty ? 0 : countWritingCharacters(doc.textBetween(selection.from, selection.to));
-    const button = (label: string, icon: React.ReactNode, action: () => void,
-      active?: boolean, disabled = false) => (
+    const button = (
+      label: string,
+      icon: React.ReactNode,
+      action: () => void,
+      active?: boolean,
+      disabled = false
+    ) => (
       <Tooltip title={label}>
-        <Button type="text" aria-label={label} aria-pressed={active} disabled={disabled}
-          onMouseDown={event => event.preventDefault()} onClick={action}>{icon}</Button>
+        <Button
+          type="text"
+          aria-label={label}
+          aria-pressed={active}
+          disabled={disabled}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={action}
+        >
+          {icon}
+        </Button>
       </Tooltip>
     );
     const chain = () => editor.chain().focus();
@@ -134,54 +214,132 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
       try {
         await saveNow();
         const saved = useWorkshopStore.getState().currentChapter;
-        if (!saved || saved.id !== chapter.id || editor.state.doc !== doc ||
-            !doc.eq(editor.schema.nodeFromJSON(saved.contentJson))) throw new Error('正文已变化，请重新选择位置');
+        if (
+          !saved ||
+          saved.id !== chapter.id ||
+          editor.state.doc !== doc ||
+          !doc.eq(editor.schema.nodeFromJSON(saved.contentJson))
+        )
+          throw new Error('正文已变化，请重新选择位置');
         setPreview({ chapter: saved, point, ...splitChapter(saved.contentJson, point) });
       } catch (error) {
         message.error(error instanceof Error ? error.message : '暂时不能拆分，请先保存正文');
       }
     };
     const more = [
-      { key: 'split', label: canSplit ? '从光标处拆章' : '结束目录编辑后可拆章', disabled: !canSplit, onClick: () => void previewSplit() },
+      { key: 'cleanup', label: '整理正文', onClick: () => setCleanup(true) },
+      {
+        key: 'split',
+        label: canSplit ? '从光标处拆章' : '结束目录编辑后可拆章',
+        disabled: !canSplit,
+        onClick: () => void previewSplit()
+      },
       { key: 'h1', label: '一级标题', onClick: () => chain().toggleHeading({ level: 1 }).run() },
       { key: 'h2', label: '二级标题', onClick: () => chain().toggleHeading({ level: 2 }).run() },
       { key: 'quote', label: '引用段落', onClick: () => chain().toggleBlockquote().run() },
-      { key: 'bullet', label: '无序列表', icon: <UnorderedListOutlined />, onClick: () => chain().toggleBulletList().run() },
-      { key: 'number', label: '有序列表', icon: <OrderedListOutlined />, onClick: () => chain().toggleOrderedList().run() },
+      {
+        key: 'bullet',
+        label: '无序列表',
+        icon: <UnorderedListOutlined />,
+        onClick: () => chain().toggleBulletList().run()
+      },
+      {
+        key: 'number',
+        label: '有序列表',
+        icon: <OrderedListOutlined />,
+        onClick: () => chain().toggleOrderedList().run()
+      },
       { key: 'line', label: '插入分隔线', onClick: () => chain().setHorizontalRule().run() },
-      { key: 'clear', label: '清除格式', icon: <ClearOutlined />, onClick: () => chain().unsetAllMarks().clearNodes().run() }
+      {
+        key: 'clear',
+        label: '清除格式',
+        icon: <ClearOutlined />,
+        onClick: () => chain().unsetAllMarks().clearNodes().run()
+      }
     ];
 
     return (
-      <div className="chapter-editor-shell" style={style}>
+      <div className={'chapter-editor-shell' + (format.typewriter ? ' typewriter' : '')} style={style}>
+        {cleanup && <Cleanup editor={editor} close={() => setCleanup(false)} />}
         {preview && <SplitChapter preview={preview} close={() => setPreview(undefined)} />}
         <div className="editor-toolbar" role="toolbar" aria-label="正文工具">
           {button('撤销 Ctrl+Z', <UndoOutlined />, () => chain().undo().run(), undefined, !editor.can().undo())}
           {button('重做 Ctrl+Y', <RedoOutlined />, () => chain().redo().run(), undefined, !editor.can().redo())}
           <i />
           {button('加粗 Ctrl+B', <BoldOutlined />, () => chain().toggleBold().run(), editor.isActive('bold'))}
-          {button('斜体 Ctrl+I', <ItalicOutlined />, () => chain().toggleItalic().run(), editor.isActive('italic'))}
-          {button('下划线 Ctrl+U', <UnderlineOutlined />, () => chain().toggleUnderline().run(), editor.isActive('underline'))}
-          {button('删除线', <StrikethroughOutlined />, () => chain().toggleStrike().run(), editor.isActive('strike'))}
+          {button(
+            '斜体 Ctrl+I',
+            <ItalicOutlined />,
+            () => chain().toggleItalic().run(),
+            editor.isActive('italic')
+          )}
+          {button(
+            '下划线 Ctrl+U',
+            <UnderlineOutlined />,
+            () => chain().toggleUnderline().run(),
+            editor.isActive('underline')
+          )}
+          {button(
+            '删除线',
+            <StrikethroughOutlined />,
+            () => chain().toggleStrike().run(),
+            editor.isActive('strike')
+          )}
           <Dropdown trigger={['click']} menu={{ items: more }}>
             <Button type="text" title="拆章、标题与更多格式" aria-label="更多格式" icon={<MoreOutlined />} />
           </Dropdown>
           <i />
           <FormatPanel format={format} change={change} />
-          {button('查找 Ctrl+F · 替换 Ctrl+H', <SearchOutlined />, () => search ? closeFind() : find(false), !!search)}
+          {button(
+            '查找 Ctrl+F · 替换 Ctrl+H',
+            <SearchOutlined />,
+            () => (search ? closeFind() : find(false)),
+            !!search
+          )}
           <Tooltip title="速记灵感 Ctrl+J">
-            <Button type="text" className="capture-idea" aria-label="速记灵感" icon={<BulbOutlined />}
-              onMouseDown={event => event.preventDefault()} onClick={onIdea}><span>灵感</span></Button>
+            <Button
+              type="text"
+              className="capture-idea"
+              aria-label="速记灵感"
+              icon={<BulbOutlined />}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={onIdea}
+            >
+              <span>灵感</span>
+            </Button>
           </Tooltip>
         </div>
-        {search && <FindBar editor={editor} value={search} change={setSearch} close={closeFind} onBook={onOpenTextReplace} />}
+        {search && (
+          <FindBar
+            editor={editor}
+            value={search}
+            change={setSearch}
+            close={closeFind}
+            onBook={onOpenTextReplace}
+          />
+        )}
         <EditorContent editor={editor} className="draft-scroll" />
         <div className="draft-foot">
-          <span>{selection.empty ? '第 ' + (selection.$head.index(0) + 1) + ' / ' + doc.childCount + ' 段' : '已选 ' + selected + ' 字'}</span>
+          <span>
+            {selection.empty
+              ? '第 ' + (selection.$head.index(0) + 1) + ' / ' + doc.childCount + ' 段'
+              : '已选 ' + selected + ' 字'}
+          </span>
           {button('跳到章首 Ctrl+Home', <VerticalAlignTopOutlined />, () => chain().focus('start').run())}
           {button('跳到章末 Ctrl+End', <VerticalAlignBottomOutlined />, () => chain().focus('end').run())}
-          <Button type="text" icon={<LeftOutlined />} disabled={!previous} onClick={previous} title="Alt + ↑">上一章</Button>
-          <Button type="text" icon={<RightOutlined />} iconPosition="end" disabled={!next} onClick={next} title="Alt + ↓">下一章</Button>
+          <Button type="text" icon={<LeftOutlined />} disabled={!previous} onClick={previous} title="Alt + ↑">
+            上一章
+          </Button>
+          <Button
+            type="text"
+            icon={<RightOutlined />}
+            iconPosition="end"
+            disabled={!next}
+            onClick={next}
+            title="Alt + ↓"
+          >
+            下一章
+          </Button>
         </div>
       </div>
     );

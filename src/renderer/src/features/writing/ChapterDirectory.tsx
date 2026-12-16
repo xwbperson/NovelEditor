@@ -1,18 +1,44 @@
-import { useMemo, useState } from 'react';
+import { chapterSaveMessage } from './useChapterSave';
+import { useStudio } from './studio';
+import { useLayoutEffect, useRef, useMemo, useState } from 'react';
 import { App, Button, Dropdown, Form, Input, Modal, Radio, Space, Tooltip, Tree, Typography } from 'antd';
 import type { DataNode } from 'antd/es/tree';
 import type { MenuProps } from 'antd';
 import type { DeleteVolumeStrategy } from '@shared/types/api';
-import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, EditOutlined, FileAddOutlined, FileTextOutlined, FolderAddOutlined, FolderOutlined, LeftOutlined } from '@ant-design/icons';
+import {
+  ArrowDownOutlined,
+  ArrowUpOutlined,
+  DeleteOutlined,
+  EditOutlined,
+  FileAddOutlined,
+  FileTextOutlined,
+  FolderAddOutlined,
+  FolderOutlined,
+  LeftOutlined
+} from '@ant-design/icons';
 import type { ChapterSummary, VolumeSummary } from '@shared/types/domain';
 import { chapterDisplayTitle, volumeDisplayTitle } from '@shared/utils/numbering';
 import { useWorkshopStore } from '../../stores/workshopStore';
-import { type DirectoryDraftVolume, type ChapterNumberingMode, type DirectoryDropInfo, chapterTreeKey, volumeTreeKey, extractChapterId, extractVolumeId, chapterDisplayOrder, cloneDirectoryVolumes, findChapterLocation, swapItems, moveVolumeToIndex, moveChapterToLocation, relativeDropPosition } from './directory';
+import {
+  type DirectoryDraftVolume,
+  type ChapterNumberingMode,
+  type DirectoryDropInfo,
+  chapterTreeKey,
+  volumeTreeKey,
+  extractChapterId,
+  extractVolumeId,
+  chapterDisplayOrder,
+  cloneDirectoryVolumes,
+  findChapterLocation,
+  swapItems,
+  moveVolumeToIndex,
+  moveChapterToLocation,
+  relativeDropPosition
+} from './directory';
 
 type CreateChapterValue = {
   title?: string;
 };
-
 
 interface DirectoryProps {
   directoryEditMode: boolean;
@@ -24,7 +50,16 @@ interface DirectoryProps {
   onResize: React.PointerEventHandler<HTMLDivElement>;
 }
 
-export function ChapterDirectory({ directoryEditMode, setDirectoryEditMode, saveNow, chapterNumberingMode, setChapterNumberingMode, onCollapse, onResize }: DirectoryProps) {
+export function ChapterDirectory({
+  directoryEditMode,
+  setDirectoryEditMode,
+  saveNow,
+  chapterNumberingMode,
+  setChapterNumberingMode,
+  onCollapse,
+  onResize
+}: DirectoryProps) {
+  const { state: studio } = useStudio();
   const { modal, message } = App.useApp();
   const [chapterForm] = Form.useForm<CreateChapterValue>();
   const [createChapterTarget, setCreateChapterTarget] = useState<{ volumeId: string; afterChapterId?: string }>();
@@ -41,8 +76,10 @@ export function ChapterDirectory({ directoryEditMode, setDirectoryEditMode, save
   const updateChapterTitle = useWorkshopStore((state) => state.updateChapterTitle);
   const deleteChapter = useWorkshopStore((state) => state.deleteChapter);
 
-  const directoryVolumes = useMemo(() => directoryEditMode ? directoryDraft : cloneDirectoryVolumes(volumes),
-    [directoryEditMode, directoryDraft, volumes]);
+  const directoryVolumes = useMemo(
+    () => (directoryEditMode ? directoryDraft : cloneDirectoryVolumes(volumes)),
+    [directoryEditMode, directoryDraft, volumes]
+  );
 
   const handleSelectChapter = async (chapterId: string): Promise<void> => {
     if (chapterId === currentChapter?.id) {
@@ -53,7 +90,7 @@ export function ChapterDirectory({ directoryEditMode, setDirectoryEditMode, save
       await saveNow();
       await selectChapter(chapterId);
     } catch {
-      message.error('当前章节保存失败，已取消切换');
+      message.error({ key: chapterSaveMessage, content: '当前章节保存失败，已取消切换' });
     }
   };
 
@@ -66,7 +103,7 @@ export function ChapterDirectory({ directoryEditMode, setDirectoryEditMode, save
     try {
       await saveNow();
     } catch {
-      message.error('当前章节保存失败，已取消新建');
+      message.error({ key: chapterSaveMessage, content: '当前章节保存失败，已取消新建' });
       return;
     }
     await createChapter(createChapterTarget.volumeId, value.title, createChapterTarget.afterChapterId);
@@ -80,7 +117,7 @@ export function ChapterDirectory({ directoryEditMode, setDirectoryEditMode, save
       setDirectoryDraft(cloneDirectoryVolumes(volumes));
       setDirectoryEditMode(true);
     } catch {
-      message.error('当前章节保存失败，暂时不能编辑目录');
+      message.error({ key: chapterSaveMessage, content: '当前章节保存失败，暂时不能编辑目录' });
     }
   };
 
@@ -249,11 +286,12 @@ export function ChapterDirectory({ directoryEditMode, setDirectoryEditMode, save
       title: '从此章后拆分新卷',
       content: (
         <Form layout="vertical">
-          <Form.Item
-            label="新卷卷名"
-            extra="可留空，目录会自动显示卷号。该章后、下一卷前的章节会移入新卷。"
-          >
-            <Input maxLength={80} placeholder="例如：风起云涌" onChange={(event) => (nextTitle = event.target.value)} />
+          <Form.Item label="新卷卷名" extra="可留空，目录会自动显示卷号。该章后、下一卷前的章节会移入新卷。">
+            <Input
+              maxLength={80}
+              placeholder="例如：风起云涌"
+              onChange={(event) => (nextTitle = event.target.value)}
+            />
           </Form.Item>
         </Form>
       ),
@@ -271,7 +309,9 @@ export function ChapterDirectory({ directoryEditMode, setDirectoryEditMode, save
     let nextTitle = volume.title;
     modal.confirm({
       title: '编辑卷名',
-      content: <Input defaultValue={volume.title} maxLength={80} onChange={(event) => (nextTitle = event.target.value)} />,
+      content: (
+        <Input defaultValue={volume.title} maxLength={80} onChange={(event) => (nextTitle = event.target.value)} />
+      ),
       okText: '保存',
       cancelText: '取消',
       onOk: async () => {
@@ -284,7 +324,13 @@ export function ChapterDirectory({ directoryEditMode, setDirectoryEditMode, save
     let nextTitle = chapter.title;
     modal.confirm({
       title: '编辑章节名',
-      content: <Input defaultValue={chapter.title} maxLength={120} onChange={(event) => (nextTitle = event.target.value)} />,
+      content: (
+        <Input
+          defaultValue={chapter.title}
+          maxLength={120}
+          onChange={(event) => (nextTitle = event.target.value)}
+        />
+      ),
       okText: '保存',
       cancelText: '取消',
       onOk: async () => {
@@ -308,7 +354,8 @@ export function ChapterDirectory({ directoryEditMode, setDirectoryEditMode, save
           }}
         >
           <Radio value="moveChaptersToPreviousVolume" disabled={!previousVolume}>
-            卷内章节归到上一卷末尾{previousVolume ? `（${volumeDisplayTitle(volumeIndex, previousVolume.title)}）` : '（第一卷不可用）'}
+            卷内章节归到上一卷末尾
+            {previousVolume ? `（${volumeDisplayTitle(volumeIndex, previousVolume.title)}）` : '（第一卷不可用）'}
           </Radio>
           <Radio value="deleteChapters">直接删除卷和卷内章节</Radio>
         </Radio.Group>
@@ -450,11 +497,24 @@ export function ChapterDirectory({ directoryEditMode, setDirectoryEditMode, save
     }
   });
 
+  const bounds = useRef<HTMLDivElement>(null);
+  const tree = useRef<React.ElementRef<typeof Tree>>(null);
+  const [height, setHeight] = useState(480);
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry?.contentRect.height) setHeight(Math.max(96, Math.floor(entry.contentRect.height) - 16));
+    });
+    observer.observe(bounds.current!);
+    return () => observer.disconnect();
+  }, []);
+  useLayoutEffect(() => {
+    if (currentChapter) tree.current?.scrollTo({ key: chapterTreeKey(currentChapter.id) });
+  }, [currentChapter?.id, height]);
   const treeData = useMemo<DataNode[]>(
     () =>
       directoryVolumes.map((volume, volumeIndex) => ({
         key: volumeTreeKey(volume.id),
-        title: (
+        title: () => (
           <Dropdown trigger={['contextMenu']} menu={volumeContextMenu(volume, volumeIndex)}>
             <div className={directoryEditMode ? 'tree-row directory-editing-row' : 'tree-row'}>
               <span className="tree-row-label">
@@ -535,14 +595,25 @@ export function ChapterDirectory({ directoryEditMode, setDirectoryEditMode, save
         ),
         children: volume.chapters.map((chapter, chapterIndex) => ({
           key: chapterTreeKey(chapter.id),
-          title: (
-            <Dropdown trigger={['contextMenu']} menu={chapterContextMenu(volume, volumeIndex, chapter, chapterIndex)}>
+          title: () => (
+            <Dropdown
+              trigger={['contextMenu']}
+              menu={chapterContextMenu(volume, volumeIndex, chapter, chapterIndex)}
+            >
               <div className={directoryEditMode ? 'tree-row directory-editing-row' : 'tree-row'}>
-              <span className="tree-row-label chapter-label">
-                <FileTextOutlined />
+                <span className="tree-row-label chapter-label">
+                  <FileTextOutlined />
                   <span className="tree-row-text">
-                    {chapterDisplayTitle(chapterDisplayOrder(directoryVolumes, volumeIndex, chapterIndex, chapterNumberingMode), chapter.title)}
+                    {chapterDisplayTitle(
+                      chapterDisplayOrder(directoryVolumes, volumeIndex, chapterIndex, chapterNumberingMode),
+                      chapter.title
+                    )}
                   </span>
+                  {studio.plans[chapter.id] && !directoryEditMode && (
+                    <small className="directory-phase" title={studio.plans[chapter.id]?.flags.join('、')}>
+                      {studio.plans[chapter.id]?.phase}
+                    </small>
+                  )}
                   <span className="chapter-count">{chapter.wordCount}</span>
                 </span>
                 {directoryEditMode ? (
@@ -643,63 +714,63 @@ export function ChapterDirectory({ directoryEditMode, setDirectoryEditMode, save
           )
         }))
       })),
-    [chapterNumberingMode, directoryVolumes, directoryEditMode, volumes, saveNow]
+    [chapterNumberingMode, directoryVolumes, directoryEditMode, volumes, saveNow, studio]
   );
 
   return (
     <>
-        <aside className={directoryEditMode ? 'outline-pane is-editing' : 'outline-pane'}>
-          <div className="pane-header">
-            <span className="pane-header-title">
-              <Typography.Text strong>{directoryEditMode ? '目录编辑' : '正文目录'}</Typography.Text>
-              {directoryEditMode ? <Typography.Text type="secondary">保存后生效</Typography.Text> : null}
-            </span>
-            {directoryEditMode ? (
-              <Space size={6}>
-                <Tooltip title={chapterNumberingMode === 'volume' ? '切换为全书连续章号' : '切换为每卷重新计数'}>
-                  <Button
-                    size="small"
-                    onClick={() => setChapterNumberingMode((mode) => (mode === 'volume' ? 'book' : 'volume'))}
-                  >
-                    {chapterNumberingMode === 'volume' ? '卷内章号' : '全书章号'}
-                  </Button>
-                </Tooltip>
-                <Button size="small" type="primary" onClick={() => void saveDirectoryEdit()}>
-                  保存
+      <aside className={directoryEditMode ? 'outline-pane is-editing' : 'outline-pane'}>
+        <div className="pane-header">
+          <span className="pane-header-title">
+            <Typography.Text strong>{directoryEditMode ? '目录编辑' : '正文目录'}</Typography.Text>
+            {directoryEditMode ? <Typography.Text type="secondary">保存后生效</Typography.Text> : null}
+          </span>
+          {directoryEditMode ? (
+            <Space size={6}>
+              <Tooltip title={chapterNumberingMode === 'volume' ? '切换为全书连续章号' : '切换为每卷重新计数'}>
+                <Button
+                  size="small"
+                  onClick={() => setChapterNumberingMode((mode) => (mode === 'volume' ? 'book' : 'volume'))}
+                >
+                  {chapterNumberingMode === 'volume' ? '卷内章号' : '全书章号'}
                 </Button>
-                <Button size="small" onClick={cancelDirectoryEdit}>
-                  取消
+              </Tooltip>
+              <Button size="small" type="primary" onClick={() => void saveDirectoryEdit()}>
+                保存
+              </Button>
+              <Button size="small" onClick={cancelDirectoryEdit}>
+                取消
+              </Button>
+            </Space>
+          ) : (
+            <Space size={6}>
+              <Tooltip title={chapterNumberingMode === 'volume' ? '切换为全书连续章号' : '切换为每卷重新计数'}>
+                <Button
+                  size="small"
+                  onClick={() => setChapterNumberingMode((mode) => (mode === 'volume' ? 'book' : 'volume'))}
+                >
+                  {chapterNumberingMode === 'volume' ? '卷内章号' : '全书章号'}
                 </Button>
-              </Space>
-            ) : (
-              <Space size={6}>
-                <Tooltip title={chapterNumberingMode === 'volume' ? '切换为全书连续章号' : '切换为每卷重新计数'}>
-                  <Button
-                    size="small"
-                    onClick={() => setChapterNumberingMode((mode) => (mode === 'volume' ? 'book' : 'volume'))}
-                  >
-                    {chapterNumberingMode === 'volume' ? '卷内章号' : '全书章号'}
-                  </Button>
-                </Tooltip>
-                <Tooltip title="新建卷">
-                  <Button size="small" icon={<FolderAddOutlined />} onClick={() => void createVolume()} />
-                </Tooltip>
-                <Tooltip title="编辑目录顺序">
-                  <Button size="small" icon={<EditOutlined />} onClick={() => void startDirectoryEdit()}>
-                    编辑
-                  </Button>
-                </Tooltip>
-                <Tooltip title="收起正文目录">
-                  <Button
-                    size="small"
-                    icon={<LeftOutlined />}
-                    onClick={onCollapse}
-                  />
-                </Tooltip>
-              </Space>
-            )}
-          </div>
+              </Tooltip>
+              <Tooltip title="新建卷">
+                <Button size="small" icon={<FolderAddOutlined />} onClick={() => void createVolume()} />
+              </Tooltip>
+              <Tooltip title="编辑目录顺序">
+                <Button size="small" icon={<EditOutlined />} onClick={() => void startDirectoryEdit()}>
+                  编辑
+                </Button>
+              </Tooltip>
+              <Tooltip title="收起正文目录">
+                <Button size="small" icon={<LeftOutlined />} onClick={onCollapse} />
+              </Tooltip>
+            </Space>
+          )}
+        </div>
+        <div ref={bounds} style={{ flex: 1, minHeight: 0 }}>
           <Tree
+            ref={tree}
+            height={height}
+            virtual
             blockNode
             className="outline-tree"
             draggable={directoryEditMode}
@@ -717,13 +788,14 @@ export function ChapterDirectory({ directoryEditMode, setDirectoryEditMode, save
               }
             }}
           />
-          <div
-            aria-label="调整正文目录宽度"
-            className="pane-resize-handle"
-            role="separator"
-            onPointerDown={onResize}
-          />
-        </aside>
+        </div>
+        <div
+          aria-label="调整正文目录宽度"
+          className="pane-resize-handle"
+          role="separator"
+          onPointerDown={onResize}
+        />
+      </aside>
       <Modal
         title="新建章节"
         open={Boolean(createChapterTarget)}
@@ -734,11 +806,7 @@ export function ChapterDirectory({ directoryEditMode, setDirectoryEditMode, save
         destroyOnClose
       >
         <Form form={chapterForm} layout="vertical">
-          <Form.Item
-            name="title"
-            label="章节名"
-            extra="章号会按目录位置自动显示；这里不用输入“第几章”。"
-          >
+          <Form.Item name="title" label="章节名" extra="章号会按目录位置自动显示；这里不用输入“第几章”。">
             <Input autoFocus maxLength={120} />
           </Form.Item>
         </Form>

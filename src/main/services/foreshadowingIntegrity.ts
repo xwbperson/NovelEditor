@@ -14,7 +14,7 @@ const STATUSES = new Set<ForeshadowingStatus>([
   'recovered',
   'abandoned'
 ]);
-const OCCURRENCE_ROLES = new Set<ForeshadowingOccurrenceRole>(['plant', 'hint', 'develop', 'recover']);
+const OCCURRENCE_ROLES = new Set<ForeshadowingOccurrenceRole>(['plant', 'hint', 'develop', 'reveal', 'recover']);
 
 export function collectForeshadowingIdsForChapters(
   db: BetterSqlite3.Database,

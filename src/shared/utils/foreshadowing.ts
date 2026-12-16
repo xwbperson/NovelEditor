@@ -26,7 +26,7 @@ export function statusFromOccurrences(
     return currentStatus;
   }
 
-  if (roles.some((role) => role === 'hint' || role === 'develop')) {
+  if (roles.some((role) => role === 'hint' || role === 'develop' || role === 'reveal')) {
     return 'developing';
   }
 

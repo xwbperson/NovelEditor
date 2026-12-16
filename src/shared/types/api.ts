@@ -180,6 +180,7 @@ export type SplitChapterInput = ChapterIdInput & {
 };
 
 export type UpdateChapterContentInput = {
+  activity?: import('./studio').Activity;
   projectId: string;
   chapterId: string;
   contentJson: unknown;
@@ -447,6 +448,9 @@ export type CultivationImportResult = {
 };
 
 export type NovelWorkshopApi = {
+  protection: import('./protection').ProtectionApi;
+  studio: import('./studio').StudioApi;
+  plot: import('./plot').PlotApi;
   creation: import('./creation').CreationApi;
   recovery: import('./recovery').RecoveryApi;
   app: {

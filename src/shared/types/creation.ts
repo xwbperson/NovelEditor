@@ -11,6 +11,8 @@ export type IdeaSource = {
 };
 
 export type Idea = {
+  category?: string;
+  related?: string[];
   id: string;
   title: string;
   content: string;

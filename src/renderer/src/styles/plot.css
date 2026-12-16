@@ -1,0 +1,371 @@
+.plot-page {
+  color: var(--ink);
+  background: var(--surface);
+}
+.plot-page h2,
+.plot-page h3,
+.plot-page p {
+  margin: 0;
+}
+.plot-page h2 {
+  font: 700 23px/1.55 var(--book-font);
+}
+.plot-page h3 {
+  font: 600 17px var(--ui-font);
+}
+.plot-page .module-header > div > span,
+.plot-page small,
+.chapter-plot small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.plot-split {
+  display: grid;
+  grid-template-columns: clamp(260px, 24%, 370px) minmax(0, 1fr);
+  min-height: 0;
+  flex: 1;
+}
+.plot-index {
+  overflow: auto;
+  border-right: 1px solid var(--nw-border-soft);
+  padding: 20px 14px;
+  background: var(--navigation-background);
+}
+.plot-index > div,
+.plot-page header,
+.plot-link-head,
+.plot-event header,
+.plot-form-row,
+.plot-level,
+.plot-pills,
+.plot-pills > span,
+.plot-comparison {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.plot-index > div {
+  margin: 12px 0 18px;
+}
+.plot-index .ant-select,
+.plot-form-row .ant-input {
+  flex: 1;
+  min-width: 0;
+}
+.plot-index-item {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  text-align: left;
+  border: none;
+  border-bottom: 1px solid var(--nw-border-soft);
+  padding: 15px 13px;
+  color: var(--soft);
+  cursor: pointer;
+  background: transparent;
+  font: 13px var(--ui-font);
+}
+.plot-index-item:hover {
+  background: var(--nw-hover-bg);
+}
+.plot-index-item[aria-pressed='true'] {
+  background: var(--nw-active-bg);
+  border-radius: 8px;
+  box-shadow: inset 3px 0 var(--accent);
+}
+.plot-index-item strong {
+  font-size: 16px;
+  color: var(--ink);
+}
+.plot-index-item > span:first-child {
+  color: var(--accent);
+  display: flex;
+  justify-content: space-between;
+}
+.plot-index-item strong,
+.plot-index-item span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.plot-index-item progress {
+  width: 100%;
+  height: 4px;
+  margin-top: 5px;
+  border: none;
+}
+.plot-index-item progress::-webkit-progress-bar {
+  background: color-mix(in srgb, var(--muted) 16%, transparent);
+  border-radius: 5px;
+}
+.plot-index-item progress::-webkit-progress-value {
+  background: var(--success);
+  border-radius: 5px;
+}
+.plot-detail {
+  overflow: auto;
+  padding: 28px clamp(24px, 4vw, 70px) 72px;
+  overflow-wrap: anywhere;
+}
+.plot-detail > * {
+  max-width: 970px;
+  margin-inline: auto;
+}
+.plot-detail header > :first-child,
+.plot-event header strong {
+  margin-right: auto;
+}
+.plot-page .plot-goal {
+  margin: 18px auto;
+  font-size: 16px;
+  line-height: 1.9;
+  white-space: pre-wrap;
+}
+.plot-detail summary,
+.chapter-plot summary {
+  color: var(--accent);
+  cursor: pointer;
+  font-weight: 600;
+}
+.plot-detail details {
+  padding: 14px 18px;
+  border-radius: 8px;
+  background: var(--nw-hover-bg);
+}
+.plot-stage {
+  display: grid;
+  grid-template-columns: 55px auto;
+  gap: 12px;
+  margin-top: 12px;
+  white-space: pre-wrap;
+}
+.plot-chapters {
+  margin-block: 30px;
+}
+.plot-chapters > header {
+  margin-bottom: 16px;
+}
+.plot-step {
+  padding: 10px 0 16px 25px;
+  position: relative;
+  border-left: 2px solid var(--nw-border);
+  margin-left: 6px;
+}
+.plot-step::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--muted);
+  border-radius: 50%;
+  position: absolute;
+  left: -8px;
+  top: 15px;
+  background: var(--surface);
+  box-sizing: content-box;
+}
+.plot-step.next::before {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 5px var(--nw-active-bg);
+}
+.plot-step.done::before {
+  background: var(--success);
+  border-color: var(--success);
+}
+.plot-step.next small {
+  color: var(--accent);
+}
+.plot-step.done small {
+  color: var(--success);
+}
+.plot-step header {
+  flex-wrap: wrap;
+}
+.plot-step p,
+.plot-event p,
+.chapter-plot p {
+  margin: 5px 0;
+  color: var(--soft);
+  line-height: 1.8;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.plot-step p span {
+  margin-right: 14px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.plot-blank {
+  align-self: center;
+}
+.plot-form {
+  display: grid;
+  gap: 14px;
+  padding-block: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  max-height: 60vh;
+  overflow: auto;
+  padding-inline: 3px;
+}
+.plot-form label:not(.ant-checkbox-wrapper) {
+  display: grid;
+  gap: 6px;
+  color: var(--soft);
+}
+.plot-form-row .ant-select {
+  width: 130px;
+}
+.plot-links,
+.plot-unassigned,
+.plot-event {
+  margin-block: 14px;
+  border-top: 1px solid var(--nw-border-soft);
+  padding-top: 14px;
+}
+.plot-links.compact {
+  margin: 0;
+  padding: 6px 12px;
+  flex: none;
+  max-height: 137px;
+  overflow: auto;
+}
+.context-section .plot-links {
+  padding-inline: 0;
+}
+.plot-link-head,
+.plot-pills,
+.plot-comparison {
+  flex-wrap: wrap;
+}
+.plot-link-head strong {
+  margin-right: auto;
+  font-size: 14px;
+}
+.plot-pills {
+  margin-top: 10px;
+  gap: 6px;
+}
+.plot-pills > span {
+  gap: 0;
+  border-radius: 6px;
+  background: var(--layer);
+  max-width: 100%;
+}
+.plot-pills button {
+  color: var(--accent);
+  font: 13px var(--ui-font);
+  padding: 6px 9px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  max-width: 300px;
+}
+.plot-pills button:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.plot-pills button:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.plot-pills button + button {
+  flex: none;
+  color: var(--muted);
+}
+.plot-pills small {
+  color: var(--soft);
+  margin-right: 7px;
+}
+.plot-tree {
+  max-height: 55vh;
+  overflow: auto;
+}
+.plot-tree small,
+.plot-comparison {
+  color: var(--muted);
+}
+.plot-comparison {
+  font-size: 13px;
+  margin: 12px 0 18px;
+}
+.plot-level .ant-select {
+  min-width: 136px;
+}
+.plot-event {
+  padding: 14px;
+  background: var(--nw-hover-bg);
+  border-radius: 8px;
+}
+.chapter-plot details {
+  padding: 10px;
+  background: var(--layer);
+  border-radius: 7px;
+  overflow-wrap: anywhere;
+}
+.chapter-plot small {
+  display: block;
+  margin-block: 5px;
+}
+.chapter-plot .ant-btn-link {
+  padding-inline: 3px;
+  border-color: transparent;
+}
+.foreshadowing-page .foreshadowing-toolbar,
+.workspace-module-pane .foreshadowing-toolbar {
+  grid-template-columns: minmax(180px, 1fr) minmax(140px, 230px) 140px 140px;
+}
+@media (max-height: 760px) {
+  .book-workbench .project-rail .ant-btn {
+    height: 36px;
+  }
+  .plot-detail {
+    padding-top: 18px;
+  }
+}
+
+.timeline-detail-modal .ant-modal-body,
+.outline-detail-modal .ant-modal-body {
+  max-height: min(68vh, 810px);
+  overflow-y: auto;
+  padding-right: 10px;
+}
+.timeline-detail-editor > .plot-links,
+.outline-detail-editor > .plot-links {
+  margin-block: 0;
+}
+.timeline-detail-editor > .plot-event {
+  margin: 0;
+}
+.plot-form-row > .ant-input {
+  width: 0;
+}
+.chapter-ideas article .ant-btn-link {
+  border-color: transparent;
+}
+
+.plot-plant {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 6px;
+  color: var(--accent);
+  background: var(--nw-active-bg);
+}
+.plot-outline-brief {
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+.plot-outline-brief summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.plot-outline-brief p {
+  white-space: pre-wrap;
+  line-height: 1.8;
+}
+.plot-level > .ant-select {
+  flex: 1;
+  min-width: 0;
+}

@@ -1,3 +1,6 @@
+import {REVISION_VERSION,migrateRevisions} from './revisionMigration';
+import { applyStudioMigration, STUDIO_VERSION } from './studioMigration';
+import { applyPlotMigration, PLOT_VERSION } from './plotMigration';
 import { applyCreationMigration, CREATION_VERSION } from './creationMigration';
 import { applySafetyMigration, SAFETY_VERSION } from './safetyMigration';
 import type BetterSqlite3 from 'better-sqlite3';
@@ -18,7 +21,7 @@ const CHARACTER_ARCHIVE_MIGRATION_VERSION = 13;
 const STORY_RELATION_CONSISTENCY_MIGRATION_VERSION = 14;
 const BOOK_PROFILE_MIGRATION_VERSION = 15;
 const QUERY_INDEX_MIGRATION_VERSION = 16;
-export const PROJECT_SCHEMA_VERSION = CREATION_VERSION;
+export const PROJECT_SCHEMA_VERSION = REVISION_VERSION;
 
 export function migrateProjectDb(db: BetterSqlite3.Database): void {
   db.exec(`
@@ -53,7 +56,10 @@ export function migrateProjectDb(db: BetterSqlite3.Database): void {
     [BOOK_PROFILE_MIGRATION_VERSION, applyBookProfileMigration],
     [QUERY_INDEX_MIGRATION_VERSION, applyQueryIndexes],
     [SAFETY_VERSION, applySafetyMigration],
-    [CREATION_VERSION, applyCreationMigration]
+    [CREATION_VERSION, applyCreationMigration],
+    [PLOT_VERSION, applyPlotMigration],
+    [STUDIO_VERSION, applyStudioMigration],
+    [REVISION_VERSION,migrateRevisions]
   ];
   for (const [version, migrate] of steps) {
     if (!applied.has(version)) migrate(db);

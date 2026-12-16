@@ -11,6 +11,7 @@ export type RecoveryItem = {
   reason: string;
   chapterId?: string;
   words?: number;
+  pinned?:boolean;
   bytes?: number;
 };
 export type RecoveryPreview = {

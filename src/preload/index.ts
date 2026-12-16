@@ -89,12 +89,36 @@ for (const key of preferences.keys) {
 }
 
 const api: NovelWorkshopApi = {
+  plot: { run: input => invoke('plot:run', input) },
+  studio: {
+    run: input => invoke('studio:run', input),
+    merge: input => invoke('studio:merge', input),
+    periods: id => invoke('studio:periods', id),
+    organize: input => invoke('studio:organize', input),
+    backup: () => invoke('studio:backup'),
+    preview: () => invoke('studio:preview'),
+    restore: input => invoke('studio:restore', input)
+  },
   creation: {
     list: scope => invoke('creation:list', scope),
     save: input => invoke('creation:save', input),
     copy: input => invoke('creation:copy', input),
     progress: id => invoke('creation:progress', id),
     goals: input => invoke('creation:goals', input)
+  },
+  protection:{
+    pin: input=>invoke('protection:pin',input),
+    batches: input=>invoke('protection:batches',input),
+    entries: input=>invoke('protection:entries',input),
+    compare: input=>invoke('protection:compare',input),
+    undo: input=>invoke('protection:undo',input),
+    space: input=>invoke('protection:space',input),
+    clean: input=>invoke('protection:clean',input),
+    draft: input=>invoke('protection:draft',input),
+    drafts: input=>invoke('protection:drafts',input),
+    discard: input=>invoke('protection:discard',input),
+    saveCopy: input=>invoke('protection:saveCopy',input),
+    workspace: input=>invoke('protection:workspace',input),
   },
   recovery: {
     draft: input => invoke('recovery:draft', input),

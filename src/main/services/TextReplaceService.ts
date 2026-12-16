@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import { checkpoint } from './chapterHistory';
 import type BetterSqlite3 from 'better-sqlite3';
 import type {
@@ -21,7 +22,7 @@ import { withProjectDatabase } from '../db/connection';
 import { DomainError } from './errors';
 import { ProjectService } from './ProjectService';
 import { CHAPTER_SUMMARY_COLUMNS, mapChapter } from './rowMappers';
-import { recordWritingDailyStats } from './WritingStatsService';
+import { recordActivity, recordWritingDailyStats } from './WritingStatsService';
 
 type ReplaceChapterRow = {
   id: string;
@@ -94,6 +95,9 @@ export class TextReplaceService {
       const updatedChapterIds: string[] = [];
 
       const replace = db.transaction(() => {
+        const batch=randomUUID();
+        const revision=db.prepare('SELECT revision FROM chapter_revisions WHERE chapter_id=?').pluck();
+        const record=db.prepare('INSERT INTO replace_history VALUES (?,?,?,?,?,?,?,?,?,?,0)');
         const currentMatches = readReplaceChapters(db, projectId)
           .map((chapter) => ({
             chapter,
@@ -129,6 +133,7 @@ export class TextReplaceService {
           if (result.replacementCount === 0) {
             continue;
           }
+          const before=revision.get(chapter.id)??0;
           checkpoint(db, chapter.id, '全书替换前', JSON.stringify(result.content));
           const contentText = extractPlainText(result.content);
           const wordCount = countWritingCharacters(contentText);
@@ -146,6 +151,7 @@ export class TextReplaceService {
             projectId,
             chapter.id
           );
+          record.run(batch,chapter.id,chapter.title,now,query,replacement,before,revision.get(chapter.id)??0,chapter.content_json,JSON.stringify(result.content));
           replacementCount += result.replacementCount;
           wordDelta += wordCount - Number(chapter.word_count ?? 0);
           updatedChapterIds.push(chapter.id);
@@ -154,6 +160,7 @@ export class TextReplaceService {
         if (updatedChapterIds.length === 0) {
           throw new DomainError('TEXT_REPLACE_EMPTY', '没有找到可替换的正文');
         }
+        recordActivity(db,now,{added:replacementCount*countWritingCharacters(replacement),removed:replacementCount*countWritingCharacters(query),pasted:0,replaced:replacementCount,ms:0});
         recordWritingDailyStats(db, projectId, wordDelta, now);
         this.projectService.touchProject(db, projectId, now);
       });

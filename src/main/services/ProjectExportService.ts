@@ -188,7 +188,7 @@ export class ProjectExportService {
     volumes: ExportVolumeRow[];
     chapters: ExportChapterRow[];
   }): Promise<void> {
-    const archive = new ZipArchive({ zlib: { level: 9 } });
+    const archive = new ZipArchive({ zlib: { level: 4 } });
     const output = fs.createWriteStream(input.filePath);
     const completed = new Promise<void>((resolve, reject) => {
       output.once('close', resolve);
@@ -252,9 +252,9 @@ export class ProjectExportService {
         ...moduleCounts,
         words: input.chapters.reduce((total, chapter) => total + Number(chapter.word_count || 0), 0)
       },
-      features: ['book-profile', 'worldview', 'character-archive', 'foreshadowing', 'writing-recovery', 'ideas', 'writing-goals'],
+      features: ['book-profile', 'worldview', 'character-archive', 'foreshadowing', 'writing-recovery', 'ideas', 'writing-goals', 'plot-lines'],
       requiredTables: [...PROJECT_EXPORT_REQUIRED_TABLES],
-      tables: [...Object.keys(tables), 'chapter_versions', 'chapter_drafts', 'recycle_entries']
+      tables: [...Object.keys(tables), 'chapter_revisions', 'replace_history', 'pinned_versions', 'chapter_versions', 'chapter_drafts', 'recycle_entries']
     };
 
     archive.append(toJson(manifest), { name: 'manifest.json' });
@@ -605,7 +605,7 @@ function readAllTables(db: BetterSqlite3.Database): Record<string, unknown[]> {
     .prepare(
       `SELECT name
        FROM sqlite_master
-       WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('recycle_entries','chapter_versions','chapter_drafts')
+       WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT GLOB 'manuscript_index*' AND name NOT IN ('replace_history','pinned_versions','chapter_revisions','recycle_entries','chapter_versions','chapter_drafts')
        ORDER BY name ASC`
     )
     .all() as Array<{ name: string }>;
@@ -613,7 +613,8 @@ function readAllTables(db: BetterSqlite3.Database): Record<string, unknown[]> {
 
   for (const { name } of tableRows) {
     const quotedName = name.replace(/"/g, '""');
-    const visible = name === 'ideas' ? ' WHERE trashed = 0' : '';
+    const visible = name === 'ideas' ? ' WHERE trashed = 0'
+      : name === 'idea_targets' ? ' WHERE idea_id IN (SELECT id FROM ideas WHERE trashed=0)' : '';
     tables[name] = db.prepare(`SELECT * FROM "${quotedName}"${visible}`).all() as unknown[];
   }
 

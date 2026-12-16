@@ -301,6 +301,9 @@ export class ProjectService {
     if (!record || !fs.existsSync(path.join(record.projectPath, 'project.db'))) {
       throw new DomainError('PROJECT_NOT_FOUND', 'Project not found');
     }
+    if([path.dirname(record.projectPath),record.projectPath,path.join(record.projectPath,'project.db')].some(file=>fs.lstatSync(file).isSymbolicLink())){
+      throw new DomainError('PATH_INVALID','作品目录或数据库不能是链接，请检查工作区。')
+    }
     return record.projectPath;
   }
 

@@ -78,30 +78,24 @@
 .workspace-caption div { min-width: 0; display: grid; gap: 3px; }
 .workspace-caption small { margin: 0; color: var(--muted); }
 .workspace-caption strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
-.theme-picker {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(48px, 1fr));
-  gap: 4px;
-  padding: 4px;
-  background: var(--layer);
-  border-radius: 10px;
-}
-.theme-picker button {
-  display: grid;
-  justify-items: center;
-  gap: 4px;
-  padding: 8px 0;
-  border-radius: 7px;
-  font-size: 12px;
-  color: var(--soft);
-}
-.theme-picker .anticon { font-size: 16px; }
-.theme-picker button:hover { color: var(--accent); }
-.theme-picker button[aria-pressed=true] {
-  background: var(--surface);
+.sidebar-bottom .theme-current {
+  margin-left: auto;
+  font-size: 14px;
   color: var(--accent);
-  box-shadow: 0 2px 5px #12295112;
   font-weight: 600;
+}
+.sidebar-bottom .theme-picker .anticon-down { font-size: 11px; color: var(--soft); }
+.theme-swatch {
+  display: inline-block;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  vertical-align: -2px;
+  margin-right: 10px;
+}
+.shelf-sidebar .shelf-draft-count { color: var(--accent); font-weight: 600; }
+@media(max-height:640px) {
+  .shelf-sidebar { gap: 20px; padding-block: 20px 10px; }
 }
 .shelf-main { overflow: auto; }
 .shelf-inner { width: min(100%, 1280px); margin: auto; padding: clamp(26px, 3vw, 52px) clamp(30px, 4vw, 72px) 28px; }

@@ -15,3 +15,7 @@
 @import './recovery.css';
 @import './manuscript.css';
 @import './creation.css';
+@import './plot.css';
+@import './studio.css';
+
+.list-pagination { position: sticky; top: 0; background: var(--directory-background); padding: 6px 0; z-index: 2; display: flex; justify-content: center; }

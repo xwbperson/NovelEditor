@@ -41,7 +41,7 @@ export function TrashDialog({ onClose }: { onClose: () => void }): JSX.Element {
         return;
       }
 
-      await Promise.all([loadProjects(), loadTrash()]);
+      await Promise.all([loadProjects({ background: true }), loadTrash()]);
       message.success(`《${result.data.name}》已恢复`);
     } catch (error) {
       message.error(error instanceof Error ? error.message : '项目恢复失败');

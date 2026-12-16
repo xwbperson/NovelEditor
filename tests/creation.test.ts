@@ -72,7 +72,7 @@ describe.runIf(Boolean(process.versions.electron))('创作管理', () => {
   it('upgrades v17 exactly once and preserves ideas and goals in independent archive imports', async () => {
     const book = projects.create({ name: '港' }).project;
     const db = new Database(path.join(book.projectPath, 'project.db'));
-    db.exec('DROP TABLE ideas; DROP TABLE writing_goals; DELETE FROM schema_migrations WHERE version=18');
+    db.exec('DROP TABLE ideas; DROP TABLE writing_goals; DELETE FROM schema_migrations WHERE version>=18');
     db.close();
     const projectId = book.id;
     const item = service.save({ projectId, idea: draft('saved') });

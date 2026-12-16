@@ -1,3 +1,7 @@
+import {validate} from './validate';
+import {protectionHandlers} from './protection';
+import { StudioService } from '../services/StudioService';
+import { PlotService } from '../services/PlotService';
 import { CreationService } from '../services/CreationService';
 import { RecoveryService } from '../services/RecoveryService';
 import { BrowserWindow, dialog, ipcMain } from 'electron';
@@ -37,6 +41,7 @@ function handle<TInput, TOutput>(channel: string, handler: Handler<TInput, TOutp
   ipcMain.handle(channel, async (_event, input: TInput): Promise<ApiResult<TOutput>> => {
     pendingOperations++;
     try {
+      validate(channel,input);
       const data = await handler(input);
       return ok(data);
     } catch (error) {
@@ -56,7 +61,21 @@ export function registerIpcHandlers(): IpcRuntime {
   const projectExportService = new ProjectExportService(projectService);
   const autoBackupService = new AutoBackupService(projectExportService);
   const projectImportService = new ProjectImportService(projectService);
+  const plot = new PlotService(projectService);
+  handle('plot:run', input => plot.run(input as Parameters<PlotService['run']>[0]));
   const creation = new CreationService(projectService);
+  const studio = new StudioService(projectService);
+  handle('studio:run',input=>studio.run(input as Parameters<StudioService['run']>[0]));
+  handle('studio:merge',input=>studio.merge(input as Parameters<StudioService['merge']>[0]));
+  handle('studio:periods',id=>studio.periods(id as string));
+  handle('studio:organize',input=>creation.organize(input as Parameters<CreationService['organize']>[0]));
+  handle('studio:backup',()=>creation.backup());
+  handle('studio:preview',async()=>{
+    const picked=await dialog.showOpenDialog({title:'选择灵感收件箱备份',defaultPath:readAppSettings().backupExportRoot,
+      properties:['openFile'],filters:[{name:'灵感备份',extensions:['json']}]});
+    return picked.canceled||!picked.filePaths[0]?null:creation.preview(picked.filePaths[0]);
+  });
+  handle('studio:restore',input=>creation.restore(input as Parameters<CreationService['restore']>[0]));
   handle('creation:list', input => creation.list(input as Parameters<CreationService['list']>[0]));
   handle('creation:save', input => creation.save(input as Parameters<CreationService['save']>[0]));
   handle('creation:copy', input => creation.copy(input as Parameters<CreationService['copy']>[0]));
@@ -88,6 +107,14 @@ export function registerIpcHandlers(): IpcRuntime {
   const cultivationImportService = new CultivationImportService(cultivationBackupService);
   let lastActiveProjectId: string | undefined;
   const flushPreferences = registerPreferences();
+  const ensureIdle=()=>{
+    flushPreferences();
+    if(isCultivationWindowOpen())throw new Error('请保存并关闭功法大全后再操作工作区');
+    if(pendingOperations>1||autoBackupService.busy)throw new Error('正在处理其他任务，请稍后再操作工作区');
+  };
+  for(const [key,action] of Object.entries(protectionHandlers(projectService,ensureIdle))){
+    handle('protection:'+key,input=>action(input as never) as unknown)
+  }
 
   handle('project:list', () => projectService.list());
   handle('project:create', (input) => {
@@ -247,13 +274,8 @@ export function registerIpcHandlers(): IpcRuntime {
   handle('app:updateSettings', (input) => writeAppSettings(input as never));
   handle('app:chooseWorkspace', async (useDefault) => {
     const current = readAppSettings();
-    const checkReady = (): void => {
-      flushPreferences();
-      if (isCultivationWindowOpen()) throw new Error('请保存并关闭功法大全后再切换工作区');
-      if (pendingOperations > 1 || autoBackupService.busy) throw new Error('正在处理其他任务，请稍后再切换工作区');
-    };
-    checkReady();
-    const next = await chooseWorkspace(useDefault === true, checkReady);
+    ensureIdle();
+    const next = await chooseWorkspace(useDefault === true, ensureIdle);
     if (current.workspaceRoot !== next.workspaceRoot) lastActiveProjectId = undefined;
     return next;
   });
@@ -314,6 +336,7 @@ export function registerIpcHandlers(): IpcRuntime {
       if (!window) {
         throw new Error('无法找到当前窗口');
       }
+      validate('app:setAlwaysOnTop',input);
       const alwaysOnTop = input.alwaysOnTop === true;
       window.setAlwaysOnTop(alwaysOnTop);
       return ok({ alwaysOnTop: window.isAlwaysOnTop() });

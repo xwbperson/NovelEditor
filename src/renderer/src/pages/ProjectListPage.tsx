@@ -1,12 +1,24 @@
+import { WorkspacePanel } from '../features/recovery/WorkspacePanel';
 import { BulbOutlined } from '@ant-design/icons';
 import { lazy, Suspense } from 'react';
 import { IdeaComposer, useQuickIdea } from '../features/creation/IdeaComposer';
 import { SaveScope, useSaveScope } from '../features/writing/useSectionSave';
 import { RecoveryCenter } from '../components/RecoveryCenter';
-import { SafetyOutlined } from '@ant-design/icons';
 import { useMemo, useState, useEffect } from 'react';
 import { App, Alert, Button, Empty, Input, Segmented } from 'antd';
-import { ReadOutlined, SearchOutlined, FormOutlined, BookOutlined, FolderOpenOutlined, ImportOutlined, PlusOutlined, RestOutlined, SettingOutlined, ToolOutlined, UnorderedListOutlined, AppstoreOutlined } from '@ant-design/icons';
+import {
+  ReadOutlined,
+  SearchOutlined,
+  FormOutlined,
+  BookOutlined,
+  FolderOpenOutlined,
+  ImportOutlined,
+  PlusOutlined,
+  SettingOutlined,
+  ToolOutlined,
+  UnorderedListOutlined,
+  AppstoreOutlined
+} from '@ant-design/icons';
 import type { AppSettings, ProjectSummary } from '@shared/types/domain';
 import { ProjectProfileModal, type ProjectProfileValue } from '../components/ProjectProfileModal';
 import { useWorkshopStore } from '../stores/workshopStore';
@@ -14,18 +26,24 @@ import { ThemePicker } from '../theme/ThemeProvider';
 import { BookShelf } from '../features/shelf/BookShelf';
 import { InkLandscape } from '../features/shelf/InkLandscape';
 import { TrashDialog } from '../features/shelf/TrashDialog';
-import { SettingsDialog } from '../features/shelf/SettingsDialog';
+import { SettingsDialog, type SettingsTool } from '../features/shelf/SettingsDialog';
 
-const CreationPage = lazy(() => import('../features/creation/CreationPage').then(module => ({ default: module.CreationPage })));
+const CreationPage = lazy(() =>
+  import('../features/creation/CreationPage').then((module) => ({ default: module.CreationPage }))
+);
 
 export function ProjectListPage(): JSX.Element {
   const { modal, message } = App.useApp();
   const [inbox, setInbox] = useState(false);
+  const [panel, setPanel] = useState<'settings' | SettingsTool | 'drafts' | 'unavailable'>();
+  const [draftCount, setDraftCount] = useState(0);
+  const [draftError, setDraftError] = useState(false);
+  const workspaceOpen = panel === 'workspace';
   const [quick, setQuick] = useState(false);
   const { registry, flushSections } = useSaveScope();
   useQuickIdea(!inbox ? () => setQuick(true) : undefined);
   useEffect(() => {
-    if (!inbox && !quick) return;
+    if (!inbox && !quick && !workspaceOpen) return;
     return window.novelWorkshop.app.onCloseRequest(async () => {
       await window.novelWorkshop.app.closeWorking();
       const timer = setInterval(() => void window.novelWorkshop.app.closeWorking(), 1000);
@@ -35,45 +53,65 @@ export function ProjectListPage(): JSX.Element {
       } catch (error) {
         await window.novelWorkshop.app.closeCancelled();
         message.error('灵感未保存，窗口已保留。' + (error as Error).message);
-      } finally { clearInterval(timer); }
+      } finally {
+        clearInterval(timer);
+      }
     });
-  }, [inbox, quick, flushSections, message]);
+  }, [inbox, quick, workspaceOpen, flushSections, message]);
   const [profileOpen, setProfileOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<ProjectSummary>();
   const [savingProfile, setSavingProfile] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [recoveryOpen, setRecoveryOpen] = useState(false);
-  const [trashOpen, setTrashOpen] = useState(false);
   const [exportingProjectId, setExportingProjectId] = useState<string>();
   const [importingProject, setImportingProject] = useState(false);
   const allProjects = useWorkshopStore((state) => state.projects);
-  const projects = useMemo(() => allProjects.filter(book => !book.storageError), [allProjects]);
-  const unavailable = allProjects.filter(book => book.storageError);
-  const [inspectErrors, setInspectErrors] = useState(false);
+  const projects = useMemo(() => allProjects.filter((book) => !book.storageError), [allProjects]);
+  const unavailable = allProjects.filter((book) => book.storageError);
   const createProject = useWorkshopStore((state) => state.createProject);
   const updateProject = useWorkshopStore((state) => state.updateProject);
   const openProject = useWorkshopStore((state) => state.openProject);
   const deleteProject = useWorkshopStore((state) => state.deleteProject);
   const loadProjects = useWorkshopStore((state) => state.loadProjects);
-  const drafts = projects.filter(book => book.draftCount);
+  const drafts = projects.filter((book) => book.draftCount);
   const totalWordCount = useMemo(
     () => projects.reduce((total, project) => total + project.totalWordCount, 0),
     [projects]
   );
 
   const [viewMode, setViewMode] = useState<'grid' | 'list'>(() =>
-    localStorage.getItem('novel-workshop-bookshelf') === 'list' ? 'list' : 'grid');
+    localStorage.getItem('novel-workshop-bookshelf') === 'list' ? 'list' : 'grid'
+  );
   const [query, setQuery] = useState('');
   const [workspace, setWorkspace] = useState<AppSettings>();
   const visible = useMemo(() => {
     const keyword = query.trim().toLocaleLowerCase();
     if (!keyword) return projects;
-    return projects.filter(book => [book.name, book.author, book.description].some(s => s.toLocaleLowerCase().includes(keyword)));
+    return projects.filter((book) =>
+      [book.name, book.author, book.description].some((s) => s.toLocaleLowerCase().includes(keyword))
+    );
   }, [projects, query]);
 
   useEffect(() => {
-    void window.novelWorkshop.app.settings().then(r => { if (r.ok) setWorkspace(r.data); });
-  }, [settingsOpen]);
+    void window.novelWorkshop.app.settings().then((r) => {
+      if (r.ok) setWorkspace(r.data);
+    });
+  }, [panel]);
+  useEffect(() => {
+    if (workspaceOpen) return;
+    let active = true;
+    window.novelWorkshop.protection
+      .drafts()
+      .then((result) => {
+        if (!active) return;
+        setDraftError(!result.ok);
+        if (result.ok) setDraftCount(result.data.length);
+      })
+      .catch(() => {
+        if (active) setDraftError(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [workspaceOpen]);
 
   const openCreateProfile = (): void => {
     setEditingProject(undefined);
@@ -88,7 +126,7 @@ export function ProjectListPage(): JSX.Element {
   const confirmDelete = (project: ProjectSummary): void => {
     modal.confirm({
       title: `将《${project.name}》放入回收站？`,
-      content: '项目不会被永久删除，可以稍后在主页回收站中恢复。',
+      content: '可在书架的“设置 → 回收站”中恢复这本作品。',
       okText: '放入回收站',
       okButtonProps: { danger: true },
       cancelText: '取消',
@@ -99,10 +137,7 @@ export function ProjectListPage(): JSX.Element {
     });
   };
 
-  const exportProject = async (
-    project: ProjectSummary,
-    kind: 'archive' | 'text' = 'archive'
-  ): Promise<void> => {
+  const exportProject = async (project: ProjectSummary, kind: 'archive' | 'text' = 'archive'): Promise<void> => {
     if (exportingProjectId) {
       return;
     }
@@ -179,84 +214,165 @@ export function ProjectListPage(): JSX.Element {
     }
   };
 
-
   return (
     <main className="project-page">
       <aside className="shelf-sidebar">
-        <div className="shelf-brand"><span><ReadOutlined /></span>小说工坊</div>
+        <div className="shelf-brand">
+          <span>
+            <ReadOutlined />
+          </span>
+          小说工坊
+        </div>
         <nav aria-label="书架导航">
-          <button type="button" aria-current={inbox ? undefined : 'page'} onClick={() => { setInbox(false); setQuery(''); }}>
-            <BookOutlined />我的书架 <small>{projects.length}</small>
+          <button
+            type="button"
+            aria-current={inbox ? undefined : 'page'}
+            onClick={() => {
+              setInbox(false);
+              setQuery('');
+            }}
+          >
+            <BookOutlined />
+            我的书架 <small>{projects.length}</small>
           </button>
           <button type="button" aria-current={inbox ? 'page' : undefined} onClick={() => setInbox(true)}>
-            <BulbOutlined />灵感收件箱
+            <BulbOutlined />
+            灵感收件箱
           </button>
-          <button type="button" onClick={() => void openCultivationLibrary()}><ToolOutlined />功法大全</button>
-          <button type="button" onClick={() => allProjects.length ? setRecoveryOpen(true) : message.info('请先创建或导入作品')}>
-            <SafetyOutlined />数据安全
+          <button type="button" onClick={() => void openCultivationLibrary()}>
+            <ToolOutlined />
+            功法大全
           </button>
-          <button type="button" onClick={() => setTrashOpen(true)}><RestOutlined />回收站</button>
         </nav>
         <div className="sidebar-bottom">
           <div className="workspace-caption" title={workspace?.workspaceRoot}>
             <FolderOpenOutlined />
-            <div><strong>{workspace?.workspaceRoot.split(/[\\/]/).pop() || '本地工作区'}</strong>
+            <div>
+              <strong>{workspace?.workspaceRoot.split(/[\\/]/).pop() || '本地工作区'}</strong>
               <small>{workspace?.autoBackupEnabled ? '已开启自动备份' : '未开启自动备份'}</small>
             </div>
           </div>
-          <button type="button" onClick={() => setSettingsOpen(true)}><SettingOutlined />设置</button>
+          <button type="button" aria-label="设置" aria-haspopup="dialog" onClick={() => setPanel('settings')}>
+            <SettingOutlined />
+            设置
+            {draftError ? (
+              <small>草稿读取失败</small>
+            ) : (
+              draftCount > 0 && <small className="shelf-draft-count">{draftCount} 条资料草稿</small>
+            )}
+          </button>
           <ThemePicker />
         </div>
       </aside>
       <SaveScope.Provider value={registry}>
-      {quick && <IdeaComposer projectId={null} onClose={() => setQuick(false)} />}
-      {inbox ? <Suspense fallback={<div className="centered-screen">读取灵感…</div>}>
-        <CreationPage books={projects} />
-      </Suspense> : <section className="shelf-main">
-        <div className="shelf-inner">
-          <header className="shelf-header">
-            <div><h1>我的书架</h1><span>{projects.length} 部作品 · 共 {totalWordCount.toLocaleString()} 字</span></div>
-            <div className="book-actions">
-              <Button icon={<ImportOutlined />} loading={importingProject} onClick={() => void importProject()}>导入项目</Button>
-              <Button type="primary" icon={<PlusOutlined />} onClick={openCreateProfile}>新建项目</Button>
+        {quick && <IdeaComposer projectId={null} onClose={() => setQuick(false)} />}
+        {inbox ? (
+          <Suspense fallback={<div className="centered-screen">读取灵感…</div>}>
+            <CreationPage books={projects} />
+          </Suspense>
+        ) : (
+          <section className="shelf-main">
+            <div className="shelf-inner">
+              <header className="shelf-header">
+                <div>
+                  <h1>我的书架</h1>
+                  <span>
+                    {projects.length} 部作品 · 共 {totalWordCount.toLocaleString()} 字
+                  </span>
+                </div>
+                <div className="book-actions">
+                  <Button
+                    icon={<ImportOutlined />}
+                    loading={importingProject}
+                    onClick={() => void importProject()}
+                  >
+                    导入项目
+                  </Button>
+                  <Button type="primary" icon={<PlusOutlined />} onClick={openCreateProfile}>
+                    新建项目
+                  </Button>
+                </div>
+              </header>
+              {unavailable.length > 0 && (
+                <Alert
+                  className="shelf-recovery"
+                  type="error"
+                  showIcon
+                  message={`${unavailable.length} 本作品暂时无法打开，原索引已保留`}
+                  description={unavailable[0]?.storageError}
+                  action={<Button onClick={() => setPanel('unavailable')}>查找备份</Button>}
+                />
+              )}
+              {drafts.length > 0 && (
+                <Alert
+                  className="shelf-recovery"
+                  showIcon
+                  type="warning"
+                  message={`${drafts.length} 本作品有未提交的草稿，原正文已保留`}
+                  action={<Button onClick={() => setPanel('drafts')}>检查草稿</Button>}
+                />
+              )}
+              {projects.length > 0 && (
+                <div className="shelf-tools">
+                  <Input
+                    allowClear
+                    placeholder="搜索书名、作者或备注"
+                    aria-label="搜索书架"
+                    prefix={<SearchOutlined />}
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                  <Segmented
+                    value={viewMode}
+                    onChange={(value) => {
+                      const mode = value === 'list' ? 'list' : 'grid';
+                      setViewMode(mode);
+                      window.novelWorkshop.app.savePreference('novel-workshop-bookshelf', mode);
+                    }}
+                    options={[
+                      { value: 'grid', icon: <AppstoreOutlined />, label: '书架' },
+                      { value: 'list', icon: <UnorderedListOutlined />, label: '列表' }
+                    ]}
+                  />
+                </div>
+              )}
+              {!projects.length ? (
+                <section className="empty-shelf featured-book">
+                  <InkLandscape />
+                  <div className="featured-info">
+                    <h2>写下第一章</h2>
+                    <p>创建作品后，即可开始写作，或导入已有项目。</p>
+                    <Button type="primary" icon={<FormOutlined />} onClick={openCreateProfile}>
+                      创建第一本书
+                    </Button>
+                  </div>
+                </section>
+              ) : !visible.length ? (
+                <Empty description="没有找到匹配的作品">
+                  <Button onClick={() => setQuery('')}>清除搜索</Button>
+                </Empty>
+              ) : (
+                <BookShelf
+                  books={visible}
+                  list={viewMode === 'list'}
+                  busy={exportingProjectId}
+                  onOpen={openProject}
+                  onEdit={openEditProfile}
+                  onRemove={confirmDelete}
+                  onExport={exportProject}
+                />
+              )}
             </div>
-          </header>
-          {unavailable.length > 0 && <Alert className="shelf-recovery" type="error" showIcon
-            message={`${unavailable.length} 本作品暂时无法打开，原索引已保留`}
-            description={unavailable[0]?.storageError}
-            action={<Button onClick={() => { setInspectErrors(true); setRecoveryOpen(true); }}>查找备份</Button>} />}
-          {drafts.length > 0 && <Alert className="shelf-recovery" showIcon type="warning"
-            message={`${drafts.length} 本作品有未提交的草稿，原正文已保留`}
-            action={<Button onClick={() => setRecoveryOpen(true)}>检查草稿</Button>} />}
-          {projects.length > 0 && <div className="shelf-tools">
-            <Input allowClear placeholder="搜索书名、作者或备注" aria-label="搜索书架" prefix={<SearchOutlined />}
-              value={query} onChange={e => setQuery(e.target.value)} />
-            <Segmented value={viewMode} onChange={value => {
-              const mode = value === 'list' ? 'list' : 'grid';
-              setViewMode(mode);
-              window.novelWorkshop.app.savePreference('novel-workshop-bookshelf', mode);
-            }} options={[
-              { value: 'grid', icon: <AppstoreOutlined />, label: '书架' },
-              { value: 'list', icon: <UnorderedListOutlined />, label: '列表' }
-            ]} />
-          </div>}
-          {!projects.length ? (
-            <section className="empty-shelf featured-book">
-              <InkLandscape />
-              <div className="featured-info">
-                <h2>写下第一章</h2>
-                <p>创建作品后，即可开始写作，或导入已有项目。</p>
-                <Button type="primary" icon={<FormOutlined />} onClick={openCreateProfile}>创建第一本书</Button>
-              </div>
-            </section>
-          ) : !visible.length ? (
-            <Empty description="没有找到匹配的作品"><Button onClick={() => setQuery('')}>清除搜索</Button></Empty>
-          ) : (
-            <BookShelf books={visible} list={viewMode === 'list'} busy={exportingProjectId}
-              onOpen={openProject} onEdit={openEditProfile} onRemove={confirmDelete} onExport={exportProject} />
-          )}
-        </div>
-      </section>}
+          </section>
+        )}
+        {workspaceOpen && (
+          <WorkspacePanel
+            books={allProjects}
+            hasDrafts={draftCount > 0}
+            onClose={() => setPanel('settings')}
+            onFill={() => setPanel(undefined)}
+          />
+        )}
       </SaveScope.Provider>
       <ProjectProfileModal
         open={profileOpen}
@@ -280,10 +396,28 @@ export function ProjectListPage(): JSX.Element {
         }}
       />
 
-      {recoveryOpen && <RecoveryCenter books={inspectErrors ? [...unavailable, ...projects] : [...drafts, ...projects.filter(book => !book.draftCount), ...unavailable]}
-        onClose={() => { setInspectErrors(false); setRecoveryOpen(false); void loadProjects(); }} />}
-      {trashOpen && <TrashDialog onClose={() => setTrashOpen(false)} />}
-      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
+      {(panel === 'recovery' || panel === 'drafts' || panel === 'unavailable') && (
+        <RecoveryCenter
+          books={
+            panel === 'unavailable'
+              ? [...unavailable, ...projects]
+              : [...drafts, ...projects.filter((book) => !book.draftCount), ...unavailable]
+          }
+          onClose={() => {
+            setPanel(panel === 'recovery' ? 'settings' : undefined);
+            void loadProjects({ background: true });
+          }}
+        />
+      )}
+      {panel === 'trash' && <TrashDialog onClose={() => setPanel('settings')} />}
+      {panel === 'settings' && (
+        <SettingsDialog
+          hasBooks={!!allProjects.length}
+          draftCount={draftCount}
+          onTool={setPanel}
+          onClose={() => setPanel(undefined)}
+        />
+      )}
     </main>
   );
 }

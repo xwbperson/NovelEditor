@@ -23,6 +23,6 @@ export function checkpoint(db: Database.Database, chapterId: string, reason: str
     randomUUID(), chapterId, reason, row.content_json, row.word_count, new Date().toISOString()
   );
   db.prepare(`DELETE FROM chapter_versions WHERE rowid IN (
-    SELECT rowid FROM chapter_versions WHERE chapter_id = ? ORDER BY created_at DESC, rowid DESC LIMIT -1 OFFSET 50
+    SELECT rowid FROM chapter_versions WHERE chapter_id = ? AND id NOT IN (SELECT id FROM pinned_versions) ORDER BY created_at DESC, rowid DESC LIMIT -1 OFFSET 50
   )`).run(chapterId);
 }

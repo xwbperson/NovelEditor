@@ -297,7 +297,7 @@ export type ForeshadowingType =
 
 export type ForeshadowingImportance = 'main' | 'branch' | 'detail';
 export type ForeshadowingVisibility = 'hidden' | 'subtle' | 'normal' | 'obvious';
-export type ForeshadowingOccurrenceRole = 'plant' | 'hint' | 'develop' | 'recover';
+export type ForeshadowingOccurrenceRole = 'plant' | 'hint' | 'develop' | 'reveal' | 'recover';
 
 export type ForeshadowingOccurrence = {
   id: string;
@@ -339,6 +339,9 @@ export type ChapterContext = {
 };
 
 export type SearchResultType =
+  | 'task'
+  | 'line'
+  | 'idea'
   | 'chapter'
   | 'note'
   | 'profile'

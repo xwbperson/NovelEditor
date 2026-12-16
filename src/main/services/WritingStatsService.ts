@@ -1,3 +1,4 @@
+import type { Activity } from '../../shared/types/studio';
 import type BetterSqlite3 from 'better-sqlite3';
 import type { WritingDailyStats } from '../../shared/types/domain';
 import { assertNonEmptyString } from '../../shared/validators/inputs';
@@ -81,4 +82,11 @@ export function localDateKey(date = new Date()): string {
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
+}
+
+export function recordActivity(db:BetterSqlite3.Database,now:string,a:Activity){
+  if(![a.added,a.removed,a.pasted,a.replaced,a.ms].every(n=>Number.isSafeInteger(n)&&n>=0))throw new Error('写作统计格式无效');
+  db.prepare(`INSERT INTO writing_activity VALUES (?,?,?,?,?,?) ON CONFLICT(date_key) DO UPDATE SET
+    added=added+excluded.added,removed=removed+excluded.removed,pasted=pasted+excluded.pasted,
+    replaced=replaced+excluded.replaced,ms=ms+excluded.ms`).run(localDateKey(new Date(now)),a.added,a.removed,a.pasted,a.replaced,a.ms);
 }

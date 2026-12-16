@@ -1,3 +1,10 @@
+import { useRestoreDraft } from '../features/recovery/useFormJournal';
+import { panels, useStudio } from '../features/writing/studio';
+import { ChapterPlan } from '../features/writing/ChapterPlan';
+import { usePlot } from '../features/plot/context';
+import { ChapterPlot } from '../features/plot/PlotPage';
+import { BindOccurrence } from '../features/plot/PlotExtras';
+import { PlotLinks } from '../features/plot/PlotLinks';
 import { ChapterIdeas } from '../features/creation/ChapterIdeas';
 import { useSectionSave } from '../features/writing/useSectionSave';
 import { useEffect, useMemo, useState } from 'react';
@@ -60,14 +67,16 @@ const occurrenceRoleOptions: Array<{ value: ForeshadowingOccurrenceRole; label: 
   { value: 'plant', label: '埋设' },
   { value: 'hint', label: '暗示' },
   { value: 'develop', label: '推进' },
-  { value: 'recover', label: '回收' }
+  { value: 'reveal', label: '阶段揭示' },
+  { value: 'recover', label: '最终回收' }
 ];
 
 const occurrenceRoleLabels: Record<ForeshadowingOccurrenceRole, string> = {
   plant: '埋设',
   hint: '暗示',
   develop: '推进',
-  recover: '回收'
+  reveal: '阶段揭示',
+  recover: '最终回收'
 };
 
 const foreshadowingStatusLabels: Record<ForeshadowingStatus, string> = {
@@ -116,7 +125,8 @@ function sameIdSet(left: string[], right: string[]): boolean {
 }
 
 export function RightContextPanel({
-  ideaRevision, onInsertIdea,
+  ideaRevision,
+  onInsertIdea,
   projectId,
   chapterId,
   onOpenCharacter,
@@ -126,6 +136,8 @@ export function RightContextPanel({
   volumes
 }: RightContextPanelProps): JSX.Element {
   const { message } = App.useApp();
+  const { panel, setPanel } = useStudio();
+  const { plot, refresh: refreshPlot, flush, attempt } = usePlot();
   const [context, setContext] = useState<ChapterContext>();
   const [characters, setCharacters] = useState<CharacterProfile[]>([]);
   const [outlineNodes, setOutlineNodes] = useState<OutlineNode[]>([]);
@@ -238,9 +250,8 @@ export function RightContextPanel({
             chapter.title
           )}`,
           order:
-            volumes
-              .slice(0, volumeIndex)
-              .reduce((total, item) => total + (item.chapters?.length ?? 0), 0) + chapterIndex
+            volumes.slice(0, volumeIndex).reduce((total, item) => total + (item.chapters?.length ?? 0), 0) +
+            chapterIndex
         }))
       ),
     [volumes]
@@ -282,12 +293,12 @@ export function RightContextPanel({
   const noteDirty = Boolean(context && note !== context.note);
   const linksDirty = Boolean(
     context &&
-      (!sameIdSet(selectedCharacterIds, savedCharacterIds) ||
-        !sameIdSet(selectedOutlineNodeIds, savedOutlineNodeIds) ||
-        !sameIdSet(selectedTimelineEventIds, savedTimelineEventIds))
+    (!sameIdSet(selectedCharacterIds, savedCharacterIds) ||
+      !sameIdSet(selectedOutlineNodeIds, savedOutlineNodeIds) ||
+      !sameIdSet(selectedTimelineEventIds, savedTimelineEventIds))
   );
 
-  const notes = useSectionSave(chapterId, '本章备注', async latest => {
+  const notes = useSectionSave(chapterId, '本章备注', async (latest) => {
     setSavingNote(true);
     try {
       const result = await window.novelWorkshop.context.updateNote({ projectId, chapterId, content: note });
@@ -299,7 +310,11 @@ export function RightContextPanel({
     }
   });
 
-  const links = useSectionSave(chapterId, '章节关联', async latest => {
+  useRestoreDraft<{ note: string }>('本章备注', loading ? undefined : chapterId, (v) => {
+    setNote(v.note);
+    notes.stage(v);
+  });
+  const links = useSectionSave(chapterId, '章节关联', async (latest) => {
     setSavingLinks(true);
     try {
       const result = await window.novelWorkshop.context.updateLinks({
@@ -310,7 +325,7 @@ export function RightContextPanel({
         timelineEventIds: selectedTimelineEventIds
       });
       const savedContext = unwrap(result);
-      if (latest()) setContext(previous => ({ ...savedContext, note: previous?.note ?? savedContext.note }));
+      if (latest()) setContext((previous) => ({ ...savedContext, note: previous?.note ?? savedContext.note }));
     } finally {
       setSavingLinks(false);
     }
@@ -344,6 +359,7 @@ export function RightContextPanel({
               note
             });
       const saved = unwrap(result);
+      refreshPlot();
       setForeshadowings((current) => current.map((item) => (item.id === saved.id ? saved : item)));
       return true;
     } catch (error) {
@@ -420,18 +436,54 @@ export function RightContextPanel({
           <LinkOutlined />
           <Typography.Text strong>章节上下文</Typography.Text>
         </Space>
-        <Button size="small" icon={<ReloadOutlined />} onClick={() => void notes.run(() => void links.run(() => void load()))} />
+        <Button
+          size="small"
+          icon={<ReloadOutlined />}
+          onClick={() =>
+            void attempt(async () => {
+              await flush();
+              await load();
+              refreshPlot();
+            })
+          }
+        />
       </header>
 
+      <nav className="panel-tabs">
+        {panels.map((label, i) => (
+          <button key={label} aria-pressed={panel === i} onClick={() => setPanel(i)}>
+            {label}
+            {i === 3 && foreshadowingReminders.length ? ' · ' + foreshadowingReminders.length : ''}
+          </button>
+        ))}
+      </nav>
       {loading ? (
         <div className="context-loading">
           <Spin />
         </div>
       ) : (
         <div className="context-panel-body">
-          <section className="context-section">
+          <div className="panel-items" hidden={panel !== 1}>
+            <ChapterPlot id={chapterId} />
+          </div>
+          <div className="panel-items" hidden={panel !== 0}>
+            <ChapterPlan chapterId={chapterId} />
+            {context?.outlineNodes.map((node) => (
+              <details className="plot-outline-brief" key={node.id}>
+                <summary>
+                  {plot.levels[node.id] || '大纲'} · {node.title}
+                </summary>
+                <p>{node.content || '尚无说明'}</p>
+                <Button size="small" onClick={() => onOpenOutline(node.id)}>
+                  查看大纲
+                </Button>
+              </details>
+            ))}
+          </div>
+          <section hidden={panel !== 5} className="context-section">
             <div className="context-section-head">
-              <Typography.Text strong>本章备注</Typography.Text><small>{notes.text}</small>
+              <Typography.Text strong>本章备注</Typography.Text>
+              <small>{notes.text}</small>
               <Button
                 size="small"
                 type="primary"
@@ -446,14 +498,25 @@ export function RightContextPanel({
             <Input.TextArea
               value={note}
               rows={8}
-              maxLength={4000}
               placeholder="记录本章要点、写作提醒、临时想法"
-              onChange={(event) => { setNote(event.target.value); notes.stage(); }}
+              onChange={(event) => {
+                setNote(event.target.value);
+                notes.stage({ note: event.target.value });
+              }}
             />
           </section>
 
-          <ChapterIdeas projectId={projectId} chapterId={chapterId} insert={onInsertIdea} revision={ideaRevision} />
-          <section className="context-section context-foreshadowing-section">
+          <div className="panel-items" hidden={panel !== 4}>
+            {panel === 4 && (
+              <ChapterIdeas
+                projectId={projectId}
+                chapterId={chapterId}
+                insert={onInsertIdea}
+                revision={ideaRevision}
+              />
+            )}
+          </div>
+          <section hidden={panel !== 3} className="context-section context-foreshadowing-section">
             <div className="context-section-head">
               <Space size={6}>
                 <BulbOutlined />
@@ -462,6 +525,31 @@ export function RightContextPanel({
               <Typography.Text type="secondary">{currentForeshadowings.length} 条</Typography.Text>
             </div>
 
+            {foreshadowings
+              .filter(
+                (f) =>
+                  plot.planting[f.id] === chapterId &&
+                  !['recovered', 'abandoned'].includes(f.status) &&
+                  !f.occurrences.some((o) => o.role === 'plant')
+              )
+              .map((f) => (
+                <div key={f.id} className="plot-plant">
+                  <span>本章拟埋设 · {f.title}</span>
+                  {f.occurrences.some((o) => o.chapterId === chapterId) ? (
+                    <Button size="small" onClick={() => onOpenForeshadowing(f.id)}>
+                      已有记录，查看
+                    </Button>
+                  ) : (
+                    <Button
+                      size="small"
+                      loading={savingForeshadowingId === f.id}
+                      onClick={() => void saveForeshadowing(f, 'plant', '')}
+                    >
+                      确认埋设
+                    </Button>
+                  )}
+                </div>
+              ))}
             {foreshadowingReminders.length > 0 ? (
               <div className="context-foreshadowing-reminders">
                 {foreshadowingReminders.slice(0, 3).map((reminder) => (
@@ -493,7 +581,9 @@ export function RightContextPanel({
                         icon={<DeleteOutlined />}
                         loading={savingForeshadowingId === foreshadowing.id}
                         aria-label="移除本章伏笔记录"
-                        onClick={() => void saveForeshadowing(foreshadowing, occurrence.role, occurrence.note, true)}
+                        onClick={() =>
+                          void saveForeshadowing(foreshadowing, occurrence.role, occurrence.note, true)
+                        }
                       />
                     </div>
                     <div className="context-foreshadowing-card-meta">
@@ -506,6 +596,7 @@ export function RightContextPanel({
                         onChange={(role) => void saveForeshadowing(foreshadowing, role, occurrence.note)}
                       />
                     </div>
+                    <BindOccurrence id={occurrence.id} />
                     <p>{occurrence.note || `本章标记为“${occurrenceRoleLabels[occurrence.role]}”`}</p>
                   </article>
                 ))}
@@ -526,11 +617,7 @@ export function RightContextPanel({
                 onChange={setSelectedForeshadowingId}
               />
               <div className="context-foreshadowing-draft-row">
-                <Select
-                  value={occurrenceRole}
-                  options={occurrenceRoleOptions}
-                  onChange={setOccurrenceRole}
-                />
+                <Select value={occurrenceRole} options={occurrenceRoleOptions} onChange={setOccurrenceRole} />
                 <Button
                   icon={<PlusOutlined />}
                   loading={Boolean(savingForeshadowingId)}
@@ -580,9 +667,10 @@ export function RightContextPanel({
             </div>
           </section>
 
-          <section className="context-section">
+          <section hidden={panel !== 1 && panel !== 2} className="context-section">
             <div className="context-section-head">
-              <Typography.Text strong>关联资料</Typography.Text><small>{links.text}</small>
+              <Typography.Text strong>关联资料</Typography.Text>
+              <small>{links.text}</small>
               <Button
                 size="small"
                 type="primary"
@@ -595,22 +683,27 @@ export function RightContextPanel({
               </Button>
             </div>
 
-            <div className="context-field">
-              <Typography.Text type="secondary">角色</Typography.Text>
-              <Select
-                mode="multiple"
-                allowClear
-                showSearch
-                maxTagCount="responsive"
-                optionFilterProp="label"
-                placeholder="选择本章出场或提及的角色"
-                value={selectedCharacterIds}
-                options={characterOptions}
-                onChange={ids => { setSelectedCharacterIds(ids); links.stage(); }}
-              />
+            <div hidden={panel !== 2}>
+              <PlotLinks compact source={{ kind: 'chapter', id: chapterId }} />
+              <div className="context-field">
+                <Typography.Text type="secondary">出场角色</Typography.Text>
+                <Select
+                  mode="multiple"
+                  allowClear
+                  showSearch
+                  maxTagCount="responsive"
+                  optionFilterProp="label"
+                  placeholder="选择本章出场的角色，提及请用上方关联"
+                  value={selectedCharacterIds}
+                  options={characterOptions}
+                  onChange={(ids) => {
+                    setSelectedCharacterIds(ids);
+                    links.stage({ selectedCharacterIds: ids, selectedOutlineNodeIds, selectedTimelineEventIds });
+                  }}
+                />
+              </div>
             </div>
-
-            <div className="context-field">
+            <div hidden={panel !== 1} className="context-field">
               <Typography.Text type="secondary">大纲</Typography.Text>
               <Select
                 mode="multiple"
@@ -621,11 +714,14 @@ export function RightContextPanel({
                 placeholder="选择本章对应的大纲节点"
                 value={selectedOutlineNodeIds}
                 options={outlineOptions}
-                onChange={ids => { setSelectedOutlineNodeIds(ids); links.stage(); }}
+                onChange={(ids) => {
+                  setSelectedOutlineNodeIds(ids);
+                  links.stage({ selectedCharacterIds, selectedOutlineNodeIds: ids, selectedTimelineEventIds });
+                }}
               />
             </div>
 
-            <div className="context-field">
+            <div hidden={panel !== 1} className="context-field">
               <Typography.Text type="secondary">时间线</Typography.Text>
               <Select
                 mode="multiple"
@@ -636,7 +732,10 @@ export function RightContextPanel({
                 placeholder="选择本章涉及的时间线事件"
                 value={selectedTimelineEventIds}
                 options={timelineOptions}
-                onChange={ids => { setSelectedTimelineEventIds(ids); links.stage(); }}
+                onChange={(ids) => {
+                  setSelectedTimelineEventIds(ids);
+                  links.stage({ selectedCharacterIds, selectedOutlineNodeIds, selectedTimelineEventIds: ids });
+                }}
               />
             </div>
 
@@ -645,21 +744,24 @@ export function RightContextPanel({
               <div className="context-linked-list">
                 <Typography.Text type="secondary">已关联资料</Typography.Text>
                 <Space size={[6, 6]} wrap>
-                  {context.characters.map((character) => (
-                    <Button key={character.id} size="small" onClick={() => onOpenCharacter(character.id)}>
-                      {character.name}
-                    </Button>
-                  ))}
-                  {context.outlineNodes.map((node) => (
-                    <Button key={node.id} size="small" onClick={() => onOpenOutline(node.id)}>
-                      {node.title}
-                    </Button>
-                  ))}
-                  {context.timelineEvents.map((event) => (
-                    <Button key={event.id} size="small" onClick={() => onOpenTimeline(event.id)}>
-                      {event.title}
-                    </Button>
-                  ))}
+                  {panel === 2 &&
+                    context.characters.map((character) => (
+                      <Button key={character.id} size="small" onClick={() => onOpenCharacter(character.id)}>
+                        {character.name}
+                      </Button>
+                    ))}
+                  {panel === 1 &&
+                    context.outlineNodes.map((node) => (
+                      <Button key={node.id} size="small" onClick={() => onOpenOutline(node.id)}>
+                        {node.title}
+                      </Button>
+                    ))}
+                  {panel === 1 &&
+                    context.timelineEvents.map((event) => (
+                      <Button key={event.id} size="small" onClick={() => onOpenTimeline(event.id)}>
+                        {event.title}
+                      </Button>
+                    ))}
                 </Space>
               </div>
             ) : null}
@@ -736,6 +838,9 @@ function buildForeshadowingReminders(
       if (left.tone !== right.tone) {
         return left.tone === 'danger' ? -1 : 1;
       }
+      const priority = { main: 0, branch: 1, detail: 2 };
+      const difference = priority[left.foreshadowing.importance] - priority[right.foreshadowing.importance];
+      if (difference) return difference;
       return left.foreshadowing.title.localeCompare(right.foreshadowing.title, 'zh-CN');
     });
 }

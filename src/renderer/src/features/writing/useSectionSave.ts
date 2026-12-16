@@ -1,3 +1,4 @@
+import { useFormJournal } from '../recovery/useFormJournal';
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { App } from 'antd';
 import { SaveQueue } from './saveQueue';
@@ -14,20 +15,30 @@ export function useSaveScope() {
 }
 
 // A form owns its validation and API call. This hook owns timers, retries and navigation barriers.
-export function useSectionSave(id: string | undefined, label: string, save: (latest: () => boolean) => Promise<void>) {
+export function useSectionSave(
+  id: string | undefined,
+  label: string,
+  save: (latest: () => boolean) => Promise<void>
+) {
+  const journal = useFormJournal(label, id);
   const scope = useContext(SaveScope);
   const { message } = App.useApp();
   const handler = useRef(save);
-  useLayoutEffect(() => { handler.current = save; });
+  useLayoutEffect(() => {
+    handler.current = save;
+  });
   const [status, setStatus] = useState<'idle' | 'dirty' | 'saving' | 'saved' | 'error'>('idle');
   const session = useMemo(() => {
     const state = { revision: 0, timer: undefined as ReturnType<typeof setTimeout> | undefined };
-    const queue = new SaveQueue<number>(async revision => {
+    const queue = new SaveQueue<number>(async (revision) => {
       setStatus('saving');
       const latest = () => revision === state.revision;
       try {
         await handler.current(latest);
-        if (latest()) setStatus('saved');
+        if (latest()) {
+          journal.clear();
+          setStatus('saved');
+        }
       } catch (error) {
         setStatus('error');
         const detail = error instanceof Error ? error.message : '请检查必填项';
@@ -40,18 +51,24 @@ export function useSectionSave(id: string | undefined, label: string, save: (lat
       await queue.flush();
     };
     const run = async (next?: () => void) => {
-      try { await flush(); } catch { return; }
+      try {
+        await flush();
+      } catch {
+        return;
+      }
       next?.();
     };
-    const stage = () => {
+    const stage = (change?: object, form?: object) => {
       if (!id) return;
+      const record = form ?? change;
+      if (record) journal.write(record);
       setStatus('dirty');
       queue.stage(++state.revision);
       clearTimeout(state.timer);
       state.timer = setTimeout(() => void run(), 800);
     };
     return { stage, run, flush, stop: () => clearTimeout(state.timer) };
-  }, [id, label, message]);
+  }, [id, label, message, journal]);
 
   useLayoutEffect(() => {
     setStatus('idle');
@@ -61,5 +78,9 @@ export function useSectionSave(id: string | undefined, label: string, save: (lat
       session.stop();
     };
   }, [session, scope]);
-  return { ...session, status, text: { idle: '自动保存', dirty: '待保存', saving: '保存中', saved: '已保存', error: '保存失败' }[status] };
+  return {
+    ...session,
+    status,
+    text: { idle: '自动保存', dirty: '待保存', saving: '保存中', saved: '已保存', error: '保存失败' }[status]
+  };
 }

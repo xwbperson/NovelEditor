@@ -1,3 +1,6 @@
+import {usePagedList} from '../components/usePagedList';
+import {useRestoreDraft} from '../features/recovery/useFormJournal';
+import { PlotLinks } from '../features/plot/PlotLinks';
 import { useSectionSave } from '../features/writing/useSectionSave';
 import { useEffect, useMemo, useState } from 'react';
 import { App, Button, Empty, Input, Select, Space, Tabs, Tag, Typography } from 'antd';
@@ -142,9 +145,10 @@ export function CharactersPage({
 
   const patchDraft = (patch: Partial<CharacterProfile>): void => {
     setDraft((current) => (current ? { ...current, ...patch } : current));
-    autosave.stage();
+    autosave.stage({...draft,...patch});
   };
 
+useRestoreDraft<Partial<CharacterProfile>>('角色档案',draft?.id,patchDraft);
   const chooseCharacter = (characterId: string): void => {
     if (characterId === selectedId) return;
     void autosave.run(() => setSelectedId(characterId));
@@ -328,6 +332,7 @@ export function CharactersPage({
     });
   }, [characters, query, roleFilter, statusFilter]);
 
+  const page=usePagedList(filteredCharacters,selectedId,JSON.stringify([query,roleFilter,statusFilter]))
   const stats = useMemo(() => {
     const linkedClueIds = new Set(characters.flatMap((character) => character.linkedForeshadowingIds));
     const unresolvedClues = [...linkedClueIds].filter((id) => {
@@ -395,11 +400,11 @@ export function CharactersPage({
               />
             </div>
           </div>
-          <div className="character-list-scroll">
+          <div className="character-list-scroll" ref={page.ref}>{page.pager}
             {filteredCharacters.length === 0 ? (
               <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无符合条件的角色" />
             ) : (
-              filteredCharacters.map((character) => (
+              page.items.map((character) => (
                 <button
                   key={character.id}
                   className={`character-list-card role-${character.roleType}${
@@ -443,6 +448,7 @@ export function CharactersPage({
                 onSave={() => void autosave.run()}
                 onDelete={deleteCharacter}
               />
+              <PlotLinks compact key={draft.id} source={{kind:'character',id:draft.id}} title={draft.name}/>
               <Tabs
                 className="character-tabs"
                 activeKey={activeTab}
