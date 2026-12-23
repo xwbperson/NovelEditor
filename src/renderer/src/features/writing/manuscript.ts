@@ -1,3 +1,4 @@
+import { locateMark, mapAnnotations } from './annotations';
 import type { Mark } from '../../../../shared/types/studio';
 import { Extension, type Editor } from '@tiptap/core';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
@@ -36,21 +37,17 @@ export function chapterMatches(doc: Node, query: string, caseSensitive: boolean)
   return matches;
 }
 
-export function locateMark(doc: Node, mark: Mark) {
-  if (!mark.anchor.quote || mark.detached) return undefined;
-  const hits = chapterMatches(doc, mark.anchor.quote, true).filter(
-    (hit) => doc.resolve(hit.from).parent.textContent === mark.context
-  );
-  return hits.length === 1 ? hits[0]!.from + mark.anchor.offset : undefined;
-}
-
-function render(doc: Node, options: Options): State {
+function render(doc: Node, options: Options, unchangedMatches?: Range[]): State {
   const { query, caseSensitive, spaces } = options;
-  const matches = chapterMatches(doc, query, caseSensitive);
+  const matches = unchangedMatches ?? chapterMatches(doc, query, caseSensitive);
   const index = matches.length ? (options.index + matches.length) % matches.length : 0;
-  const decorations = matches.map(({ from, to }, i) =>
-    Decoration.inline(from, to, { class: i === index ? 'find-hit find-active' : 'find-hit' })
-  );
+  // For very common terms keep a bounded set of DOM highlights around the active hit.
+  const windowStart = matches.length > 500 ? Math.max(0, Math.min(index - 250, matches.length - 500)) : 0;
+  const decorations = matches
+    .slice(windowStart, windowStart + 500)
+    .map(({ from, to }, i) =>
+      Decoration.inline(from, to, { class: i + windowStart === index ? 'find-hit find-active' : 'find-hit' })
+    );
   if (spaces)
     doc.descendants((node, pos) => {
       if (node.isTextblock && !node.content.size) {
@@ -96,7 +93,11 @@ export const Manuscript = Extension.create({
             const patch = tr.getMeta(key) as Partial<Options> | undefined;
             if (!patch && !tr.docChanged) return old;
             if (!patch && !old.query && !old.spaces && !old.annotations?.length) return old;
-            return render(tr.doc, { ...old, ...patch });
+            const options = { ...old, ...patch };
+            if (tr.docChanged && old.annotations) options.annotations = mapAnnotations(tr, old.annotations);
+            const reuse =
+              !tr.docChanged && options.query === old.query && options.caseSensitive === old.caseSensitive;
+            return render(tr.doc, options, reuse ? old.matches : undefined);
           }
         },
         props: {

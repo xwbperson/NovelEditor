@@ -796,7 +796,7 @@ export function TimelinePage({ projectId, volumes, focusEventId, onOpenChapter }
         ]}
       >
         {detailEvent ? (
-          <div className="timeline-detail-editor">
+          <div className="timeline-detail-editor" data-result-id={detailEvent?.id}>
             <div className="timeline-detail-title-row">
               <div>
                 <Typography.Title level={4}>{detailEvent.title}</Typography.Title>

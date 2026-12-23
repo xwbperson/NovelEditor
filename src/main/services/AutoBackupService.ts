@@ -24,6 +24,15 @@ export class AutoBackupService {
 
   constructor(private readonly projectExportService: ProjectExportService) {}
 
+  latest(projectId: string): string | null {
+    if (!validProjectId(projectId)) throw new DomainError('INVALID_INPUT', '作品标识无效');
+    const dir = path.join(readAppSettings().autoBackupRoot, projectId);
+    if (!fs.existsSync(dir) || fs.lstatSync(dir).isSymbolicLink()) return null;
+    const files = backupFilesIn(dir);
+    const time = files.reduce((latest, file) => Math.max(latest, file.modifiedAt), 0);
+    return time ? new Date(time).toISOString() : null;
+  }
+
   get busy(): boolean {
     return this.inFlightByProject.size > 0;
   }
@@ -44,10 +53,7 @@ export class AutoBackupService {
     }
 
     const today = formatLocalDate(new Date());
-    if (
-      reason === 'dailyFirstSave' &&
-      readAutoBackupState().dailyBackupDateByProject[projectId] === today
-    ) {
+    if (reason === 'dailyFirstSave' && readAutoBackupState().dailyBackupDateByProject[projectId] === today) {
       return Promise.resolve({
         reason,
         created: false,
@@ -101,10 +107,7 @@ export class AutoBackupService {
   }
 }
 
-function isTriggerEnabled(
-  settings: ReturnType<typeof readAppSettings>,
-  reason: AutoBackupReason
-): boolean {
+function isTriggerEnabled(settings: ReturnType<typeof readAppSettings>, reason: AutoBackupReason): boolean {
   if (reason === 'dailyFirstSave') {
     return settings.autoBackupOnDailyFirstSave;
   }
@@ -114,29 +117,32 @@ function isTriggerEnabled(
   return settings.autoBackupIntervalEnabled;
 }
 
-function removeOldBackups(directory: string, retentionCount: number, currentFilePath: string): number {
-  const backupFiles = fs
+function backupFilesIn(directory: string) {
+  return fs
     .readdirSync(directory, { withFileTypes: true })
     .filter((entry) => entry.isFile() && /^自动备份-(每日首次保存|关闭前|定时)-.+\.zip$/iu.test(entry.name))
     .map((entry) => {
       const filePath = path.join(directory, entry.name);
       return {
         filePath,
-        modifiedAt: fs.statSync(filePath).mtimeMs
+        modifiedAt: fs.statSync(filePath).mtime.getTime()
       };
-    })
-    .sort((left, right) => {
-      if (right.modifiedAt !== left.modifiedAt) {
-        return right.modifiedAt - left.modifiedAt;
-      }
-      if (left.filePath === currentFilePath) {
-        return -1;
-      }
-      if (right.filePath === currentFilePath) {
-        return 1;
-      }
-      return right.filePath.localeCompare(left.filePath);
     });
+}
+
+function removeOldBackups(directory: string, retentionCount: number, currentFilePath: string): number {
+  const backupFiles = backupFilesIn(directory).sort((left, right) => {
+    if (right.modifiedAt !== left.modifiedAt) {
+      return right.modifiedAt - left.modifiedAt;
+    }
+    if (left.filePath === currentFilePath) {
+      return -1;
+    }
+    if (right.filePath === currentFilePath) {
+      return 1;
+    }
+    return right.filePath.localeCompare(left.filePath);
+  });
   const expiredFiles = backupFiles.slice(Math.max(1, retentionCount));
 
   for (const file of expiredFiles) {

@@ -42,7 +42,7 @@ import { Manuscript, plainSlice, showMatches } from '../features/writing/manuscr
 
 export type ChapterEditorHandle = {
   focus: () => void;
-  find: (expanded: boolean, query?: string) => void;
+  find: (expanded: boolean, query?: string, occurrence?: number) => void;
   closeFind: () => boolean;
   capture: (title: string) => ReturnType<typeof captureIdea> | undefined;
   locate: (source: IdeaSource) => boolean;
@@ -73,10 +73,31 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
     const final = chapter && studio.state.plans[chapter.id]?.phase === '定稿';
     if (!final) warned.current = false;
     // Remount only on chapter change or external replacement, never on save receipts.
+    const frame = useRef<number>();
+    const toolbar = useRef<HTMLDivElement>(null);
+    const [compact, setCompact] = useState(false);
+    const centerLine = (view: import('@tiptap/pm/view').EditorView) => {
+      if (frame.current !== undefined || !prefs.current?.typewriter) return;
+      frame.current = requestAnimationFrame(() => {
+        frame.current = undefined;
+        if (view.isDestroyed || !view.hasFocus() || view.composing || !prefs.current?.typewriter) return;
+        const rect = view.coordsAtPos(view.state.selection.head);
+        const offset =
+          (rect.top + rect.bottom) / 2 - view.dom.getBoundingClientRect().top - view.dom.clientHeight / 2;
+        if (Math.abs(offset) > 1) view.dom.scrollTop += offset;
+      });
+    };
+    const cancelCenter = () => {
+      if (frame.current !== undefined) cancelAnimationFrame(frame.current);
+      frame.current = undefined;
+    };
+    useLayoutEffect(() => cancelCenter, []);
     const editor = useEditor({
       extensions: [StarterKit.configure({ heading: { levels: [1, 2, 3, 4] } }), Underline, Manuscript],
       content: chapter?.contentJson ?? EMPTY_TIPTAP_DOC,
       editorProps: {
+        scrollThreshold: { top: 26, bottom: 46, left: 0, right: 0 },
+        scrollMargin: { top: 40, bottom: 68, left: 0, right: 0 },
         attributes: {
           class: 'chapter-editor-content',
           'aria-label': '章节正文',
@@ -86,7 +107,16 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
         handleTextInput: (view, from, to, text) =>
           prefs.current ? pairInput(view, from, to, text, prefs.current) : false,
         handleDOMEvents: {
+          compositionend(view) {
+            centerLine(view);
+            return false;
+          },
+          wheel() {
+            cancelCenter();
+            return false;
+          },
           blur() {
+            cancelCenter();
             last.current = 0;
             return false;
           },
@@ -113,14 +143,7 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
         const now = performance.now();
         onDirty(json, countTiptapWords(json), measureEdit(transaction, last.current, now));
         last.current = now;
-        if (prefs.current?.typewriter && active.isFocused && !active.view.composing) {
-          requestAnimationFrame(() => {
-            if (active.isDestroyed || !active.isFocused) return;
-            const dom = active.view.dom,
-              caret = active.view.coordsAtPos(active.state.selection.head);
-            dom.scrollTop += caret.top - dom.getBoundingClientRect().top - dom.clientHeight / 2;
-          });
-        }
+        if (active.isFocused && !active.view.composing) centerLine(active.view);
       }
     });
     const { format, change, style } = useFormat(editor);
@@ -132,15 +155,24 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
       };
     }, [editor, studio.editor]);
     useCursor(editor, chapter?.projectId, chapter?.id);
+    useLayoutEffect(() => {
+      if (!toolbar.current) return;
+      const observer = new ResizeObserver(([entry]) => {
+        if (entry) setCompact(entry.contentRect.width < 405);
+      });
+      observer.observe(toolbar.current);
+      return () => observer.disconnect();
+    }, [editor, chapter?.id]);
 
-    const find = (expanded: boolean, term?: string) => {
+    const find = (expanded: boolean, term?: string, occurrence = 0) => {
       if (!editor) return;
       const { from, to } = editor.state.selection;
       const selected = to - from <= 200 ? editor.state.doc.textBetween(from, to, '\n') : '';
       setSearch((old) => ({
         query: term ?? (old?.query || (selected.includes('\n') ? '' : selected)),
         replacement: old?.replacement ?? '',
-        caseSensitive: old?.caseSensitive ?? false,
+        caseSensitive: term !== undefined ? false : (old?.caseSensitive ?? false),
+        occurrence,
         expanded,
         request: (old?.request ?? 0) + 1
       }));
@@ -227,6 +259,28 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
       }
     };
     const more = [
+      ...(compact
+        ? [
+            {
+              key: 'italic',
+              label: '斜体',
+              icon: <ItalicOutlined />,
+              onClick: () => chain().toggleItalic().run()
+            },
+            {
+              key: 'underline',
+              label: '下划线',
+              icon: <UnderlineOutlined />,
+              onClick: () => chain().toggleUnderline().run()
+            },
+            {
+              key: 'strike',
+              label: '删除线',
+              icon: <StrikethroughOutlined />,
+              onClick: () => chain().toggleStrike().run()
+            }
+          ]
+        : []),
       { key: 'cleanup', label: '整理正文', onClick: () => setCleanup(true) },
       {
         key: 'split',
@@ -262,28 +316,32 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
       <div className={'chapter-editor-shell' + (format.typewriter ? ' typewriter' : '')} style={style}>
         {cleanup && <Cleanup editor={editor} close={() => setCleanup(false)} />}
         {preview && <SplitChapter preview={preview} close={() => setPreview(undefined)} />}
-        <div className="editor-toolbar" role="toolbar" aria-label="正文工具">
+        <div ref={toolbar} className="editor-toolbar" role="toolbar" aria-label="正文工具">
           {button('撤销 Ctrl+Z', <UndoOutlined />, () => chain().undo().run(), undefined, !editor.can().undo())}
           {button('重做 Ctrl+Y', <RedoOutlined />, () => chain().redo().run(), undefined, !editor.can().redo())}
           <i />
           {button('加粗 Ctrl+B', <BoldOutlined />, () => chain().toggleBold().run(), editor.isActive('bold'))}
-          {button(
-            '斜体 Ctrl+I',
-            <ItalicOutlined />,
-            () => chain().toggleItalic().run(),
-            editor.isActive('italic')
-          )}
-          {button(
-            '下划线 Ctrl+U',
-            <UnderlineOutlined />,
-            () => chain().toggleUnderline().run(),
-            editor.isActive('underline')
-          )}
-          {button(
-            '删除线',
-            <StrikethroughOutlined />,
-            () => chain().toggleStrike().run(),
-            editor.isActive('strike')
+          {!compact && (
+            <>
+              {button(
+                '斜体 Ctrl+I',
+                <ItalicOutlined />,
+                () => chain().toggleItalic().run(),
+                editor.isActive('italic')
+              )}
+              {button(
+                '下划线 Ctrl+U',
+                <UnderlineOutlined />,
+                () => chain().toggleUnderline().run(),
+                editor.isActive('underline')
+              )}
+              {button(
+                '删除线',
+                <StrikethroughOutlined />,
+                () => chain().toggleStrike().run(),
+                editor.isActive('strike')
+              )}
+            </>
           )}
           <Dropdown trigger={['click']} menu={{ items: more }}>
             <Button type="text" title="拆章、标题与更多格式" aria-label="更多格式" icon={<MoreOutlined />} />

@@ -158,6 +158,7 @@ const api: NovelWorkshopApi = {
     captureCurrentWindow: () => invoke<WindowCaptureResult>('app:captureCurrentWindow')
   },
   autoBackup: {
+    latest: id=>invoke('autoBackup:latest',id),
     run: (input: RunAutoBackupInput) => invoke<AutoBackupResult>('autoBackup:run', input)
   },
   project: {
@@ -244,6 +245,7 @@ const api: NovelWorkshopApi = {
     updateLinks: (input: UpdateChapterLinksInput) => invoke<ChapterContext>('context:updateLinks', input)
   },
   search: {
+    page: input=>invoke('search:page',input),
     query: (input: SearchInput) => invoke<SearchResult[]>('search:query', input),
     previewTextReplace: (input: PreviewBookTextReplaceInput) =>
       invoke<TextReplacePreview>('search:previewTextReplace', input),

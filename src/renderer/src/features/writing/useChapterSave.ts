@@ -13,6 +13,7 @@ export function useChapterSave(bookId: string | undefined, chapterId: string | u
   const draftId = useMemo(() => crypto.randomUUID(), [bookId, chapterId]);
   const notify = useRef(onSaved);
   notify.current = onSaved;
+  const warned = useRef(false);
   const stats = useMemo(() => ({ total: { ...zeroActivity }, saved: { ...zeroActivity } }), [draftId]);
   const queue = useMemo(
     () =>
@@ -25,9 +26,13 @@ export function useChapterSave(bookId: string | undefined, chapterId: string | u
         for (const k of Object.keys(delta) as (keyof Activity)[]) delta[k] -= stats.saved[k];
         await store.saveChapter(content, draftId, delta);
         stats.saved = total;
+        if (warned.current) {
+          message.destroy(chapterSaveMessage);
+          warned.current = false;
+        }
         notify.current();
       }),
-    [bookId, chapterId, draftId]
+    [bookId, chapterId, draftId, message]
   );
 
   useEffect(() => () => clearTimeout(timer.current), [queue]);
@@ -57,6 +62,7 @@ export function useChapterSave(bookId: string | undefined, chapterId: string | u
           })
           .catch((error) => {
             if (useWorkshopStore.getState().currentChapter?.id !== chapterId) return;
+            warned.current = true;
             message.warning({
               key: chapterSaveMessage,
               content: '异常草稿未写入。' + (error instanceof Error ? error.message : '请立即保存正文')
@@ -66,12 +72,13 @@ export function useChapterSave(bookId: string | undefined, chapterId: string | u
       useWorkshopStore.setState({ saveState: 'dirty', currentWordCount: count });
       clearTimeout(timer.current);
       timer.current = setTimeout(() => {
-        void saveNow().catch((error) =>
+        void saveNow().catch((error) => {
+          warned.current = true;
           message.error({
             key: chapterSaveMessage,
             content: '自动保存失败。' + (error instanceof Error ? error.message : '请检查磁盘后重试')
-          })
-        );
+          });
+        });
       }, 1000);
     },
     [queue, message, saveNow, bookId, chapterId, draftId]

@@ -6,9 +6,13 @@
 .chapter-editor-content {
   height: 100%;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 2em;
+  line-break: strict;
+  text-underline-offset: .17em;
   overflow-wrap: anywhere;
   outline: none;
-  padding: 28px max(clamp(24px, 5cqw, 48px), calc((100% - var(--draft-width)) / 2)) 25vh;
+  padding: clamp(14px, 3cqw, 24px) max(clamp(24px, 5cqw, 48px), calc((100% - var(--draft-width)) / 2)) 25vh;
   font: var(--draft-size) / var(--draft-leading) var(--draft-font);
   caret-color: var(--editor-selection);
   scrollbar-gutter: stable both-edges;
@@ -40,8 +44,7 @@
   background: color-mix(in srgb, var(--warning) 16%, transparent);
   border-bottom: 1px dotted var(--warning);
 }
-.find-hit { background-color: color-mix(in srgb,var(--warning) 24%,transparent); border-radius: 2px; }
-.find-hit.find-active { background: var(--button-primary); color: var(--button-text); }
+.find-hit { border-radius: 2px; }
 .editor-toolbar, .draft-foot, .draft-find > div {
   display: flex;
   align-items: center;

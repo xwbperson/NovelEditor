@@ -1,11 +1,12 @@
-import {useRestoreDraft} from '../recovery/useFormJournal';
+import { useRestoreDraft } from '../recovery/useFormJournal';
 import { useEffect, useRef, useState } from 'react';
 import { App, Button, Input, InputNumber, Select, Tag, Dropdown, Popconfirm } from 'antd';
 import { TextSelection } from '@tiptap/pm/state';
 
 import { emptyPlan, phases, flags, type Mark, type Plan } from '@shared/types/studio';
 import { captureIdea } from '../creation/ideaSource';
-import { locateMark, showMatches } from './manuscript';
+import { locateMark } from './annotations';
+import { manuscriptState, showMatches } from './manuscript';
 import { useSectionSave } from './useSectionSave';
 import { useStudio } from './studio';
 import { TaskEditor } from '../creation/Tasks';
@@ -21,10 +22,7 @@ function PlanForm({ id, initial }: { id: string; initial: Plan }) {
   const { editor, run, state, chapters } = useStudio();
   const { message } = App.useApp();
   const [plan, set] = useState(initial);
-  useEffect(() => {
-    if (editor.current && !editor.current.isDestroyed)
-      showMatches(editor.current, { annotations: plan.marks }, false);
-  }, [editor, plan.marks]);
+
   const revision = useRef(initial.revision);
   const memo = plan.memo ?? '';
   const [task, setTask] = useState<string>();
@@ -33,15 +31,35 @@ function PlanForm({ id, initial }: { id: string; initial: Plan }) {
     const result = await run({ op: 'plan', chapter: id, value: { ...plan, revision: revision.current } });
     revision.current = result.plans[id]!.revision;
   });
+  useEffect(() => {
+    const ed = editor.current;
+    if (!ed || ed.isDestroyed) return;
+    if (manuscriptState(ed).annotations !== plan.marks) showMatches(ed, { annotations: plan.marks }, false);
+    const track = () => {
+      const mapped = manuscriptState(ed).annotations;
+      if (!mapped || mapped === plan.marks) return;
+      set((old) => ({ ...old, marks: mapped }));
+      save.stage();
+    };
+    ed.on('update', track);
+    return () => {
+      ed.off('update', track);
+    };
+  }, [editor, plan.marks, save.stage]);
   const patch = (delta: Partial<Plan>) => {
     set((old) => ({ ...old, ...delta }));
-    save.stage({...plan,...delta});
+    save.stage({ ...plan, ...delta });
   };
-useRestoreDraft<Plan>('本章计划',id,v=>patch({...v,revision:revision.current}));
+  useRestoreDraft<Plan>('本章计划', id, (v) => patch({ ...v, revision: revision.current }));
   const mark = (kind: Mark['kind'], old?: Mark) => {
     const ed = editor.current;
     if (!ed) return;
     const { source } = captureIdea(ed, id, chapters.find((c) => c.id === id)?.label ?? '');
+    const { from, to, $from, $to } = ed.state.selection;
+    if (to > from && to - from <= 300 && $from.sameParent($to)) {
+      source.quote = ed.state.doc.textBetween(from, to, '', '\n');
+      source.offset = 0;
+    }
     if (!source.quote.trim()) {
       message.info('请先将光标放在有文字的段落里');
       return;
@@ -177,7 +195,8 @@ useRestoreDraft<Plan>('本章计划',id,v=>patch({...v,revision:revision.current
             <strong>
               {m.kind}　{m.text || '段落标记'}
             </strong>
-            <p>{m.anchor.quote}</p>
+            <p>{m.originalQuote ?? m.anchor.quote}</p>
+            {m.originalQuote && m.originalQuote !== m.anchor.quote && <small>现文 · {m.anchor.quote}</small>}
             {editor.current && locateMark(editor.current.state.doc, m) == null ? (
               <small>待重新定位</small>
             ) : (

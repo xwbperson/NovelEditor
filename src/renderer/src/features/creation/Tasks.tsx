@@ -122,7 +122,7 @@ export function Tasks({ focus }: { focus?: string }) {
         <Empty description="暂无符合条件的任务" />
       ) : (
         rows.map((t) => (
-          <article className={t.id === focus ? 'focused' : ''} key={t.id}>
+          <article data-result-id={t.id} className={t.id === focus ? 'focused' : ''} key={t.id}>
             <header>
               <Tag color={t.state === '完成' ? 'green' : t.state === '进行中' ? 'blue' : undefined}>{t.state}</Tag>
               <strong>{t.title}</strong>

@@ -351,7 +351,11 @@ export type SearchResultType =
   | 'timeline'
   | 'foreshadowing';
 
+export const SEARCH_PAGE_SIZE = 30;
+export type SearchPageResult = { items: SearchResult[]; total: number; bodyHits: number };
+
 export type SearchResult = {
+  occurrence?: number;
   id: string;
   projectId: string;
   type: SearchResultType;

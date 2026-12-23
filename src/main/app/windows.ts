@@ -24,6 +24,9 @@ export function createMainWindow(options: {
       sandbox: false
     }
   });
+  if (process.platform === 'win32' || process.platform === 'linux') {
+    mainWindow.removeMenu();
+  }
 
   const rendererUrl = process.env.ELECTRON_RENDERER_URL;
   if (rendererUrl) {

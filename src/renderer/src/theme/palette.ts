@@ -18,7 +18,7 @@ function components(c: Colors) {
     dialog: { background: c.surface, text: c.ink },
     table: { header: c.layer, row: c.surface, hover: c.layer },
     directory: { background: c.surface, selected: c.layer, text: c.soft, active: c.accent },
-    editor: { background: c.editor, toolbar: c.surface, text: c.paperInk, selection: c.accent },
+    editor: { background: c.editor, toolbar: c.surface, text: c.paperInk, selection: c.accent, hit: c.warning, annotation: c.violet, activeText:c.contrast },
     context: { background: c.surface, card: c.layer },
     status: { background: c.surface, text: c.soft, saved: c.success, pending: c.warning, failed: c.danger },
     profile: { background: c.bg, card: c.surface, accent: c.accent },

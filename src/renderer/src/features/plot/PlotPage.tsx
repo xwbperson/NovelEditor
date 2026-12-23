@@ -161,7 +161,7 @@ export function PlotPage({ focus }: { focus?: string }) {
           })}
         </aside>
         {current ? (
-          <article className="plot-detail" key={current.id}>
+          <article className="plot-detail" data-result-id={current.id} key={current.id}>
             <header>
               <div>
                 <small>

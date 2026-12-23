@@ -13,6 +13,7 @@ import { CharacterStat, CharacterAvatar, CharacterHero, ProfileTab, TemplateTab,
 type CharactersPageProps = {
   projectId: string;
   volumes: VolumeSummary[];
+  searchQuery?: string;
   focusCharacterId?: string;
   onOpenChapter: (chapterId: string) => void;
   onOpenForeshadowing: (foreshadowingId: string) => void;
@@ -40,6 +41,7 @@ export function CharactersPage({
   projectId,
   volumes,
   focusCharacterId,
+  searchQuery,
   onOpenChapter,
   onOpenForeshadowing
 }: CharactersPageProps): JSX.Element {
@@ -129,10 +131,20 @@ export function CharactersPage({
   }, [projectId]);
 
   useEffect(() => {
-    if (focusCharacterId && characters.some((character) => character.id === focusCharacterId)) {
-      setSelectedId(focusCharacterId);
-      setActiveTab('profile');
+    const item = characters.find((character) => character.id === focusCharacterId);
+    if (!item) return;
+    setSelectedId(item.id);
+    const query = searchQuery?.toLocaleLowerCase();
+    function hit(value: unknown): boolean {
+      if (!query) return false;
+      if (typeof value === 'string') return value.toLocaleLowerCase().includes(query);
+      return !!value && typeof value === 'object' && Object.values(value).some(hit);
     }
+    if (hit([item.authorNote, item.writingNote])) setActiveTab('notes');
+    else if (hit(item.milestones)) setActiveTab('growth');
+    else if (hit(item.relations)) setActiveTab('relations');
+    else if (hit([item.attributes, item.templateData])) setActiveTab('template');
+    else setActiveTab('profile');
   }, [focusCharacterId, characters.length]);
 
   useEffect(() => {
@@ -436,7 +448,7 @@ useRestoreDraft<Partial<CharacterProfile>>('角色档案',draft?.id,patchDraft);
           </div>
         </aside>
 
-        <main className="character-detail-panel">
+        <main className="character-detail-panel" data-result-id={draft?.id}>
           {draft ? (
             <>
               <CharacterHero

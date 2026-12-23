@@ -470,6 +470,7 @@ export type NovelWorkshopApi = {
     captureCurrentWindow: () => Promise<ApiResult<WindowCaptureResult>>;
   };
   autoBackup: {
+    latest: (projectId:string)=>Promise<ApiResult<string|null>>;
     run: (input: RunAutoBackupInput) => Promise<ApiResult<AutoBackupResult>>;
   };
   project: {
@@ -545,6 +546,7 @@ export type NovelWorkshopApi = {
     updateLinks: (input: UpdateChapterLinksInput) => Promise<ApiResult<ChapterContext>>;
   };
   search: {
+    page: (input: SearchInput & {page:number})=>Promise<ApiResult<import('./domain').SearchPageResult>>;
     query: (input: SearchInput) => Promise<ApiResult<SearchResult[]>>;
     previewTextReplace: (input: PreviewBookTextReplaceInput) => Promise<ApiResult<TextReplacePreview>>;
     applyTextReplace: (input: ApplyBookTextReplaceInput) => Promise<ApiResult<TextReplaceResult>>;

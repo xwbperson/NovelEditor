@@ -36,7 +36,7 @@ const presets = {
 const ranges = [
   ['size', '字号', 14, 30, 1, 'px'],
   ['leading', '行高', 1.3, 2.6, 0.05, ''],
-  ['gap', '段距', 0, 2, 0.1, 'em'],
+  ['gap', '段距', 0, 2, 0.05, 'em'],
   ['width', '栏宽', 480, 1100, 20, 'px']
 ] as const;
 
@@ -71,6 +71,19 @@ export function useFormat(editor: Editor | null) {
   const [format, set] = useState(readFormat);
   const change = (patch: Partial<EditorFormat>) => {
     const value = { ...format, ...patch };
+    // Anchor the current line while changing typography, without interrupting a scroll back.
+    if (editor && !editor.isDestroyed) {
+      const view = editor.view;
+      const head = view.state.selection.head;
+      const bounds = view.dom.getBoundingClientRect();
+      const top = view.coordsAtPos(head).top;
+      const scroll = view.dom.scrollTop;
+      if (top >= bounds.top && top < bounds.bottom)
+        requestAnimationFrame(() => {
+          if (!view.isDestroyed && head === view.state.selection.head && view.dom.scrollTop === scroll)
+            view.dom.scrollTop += view.coordsAtPos(head).top - top;
+        });
+    }
     set(value);
     window.novelWorkshop.app.savePreference(formatKey, JSON.stringify(value));
   };
@@ -81,6 +94,9 @@ export function useFormat(editor: Editor | null) {
   const style = {
     '--paper-fill': paper?.components.editor.background,
     '--paper-ink': paper?.components.editor.text,
+    '--paper-hit': paper?.components.editor.hit,
+    '--paper-annotation': paper?.components.editor.annotation,
+    '--paper-active-text': paper?.components.editor.activeText,
     '--paper-accent': paper?.components.editor.selection,
     '--draft-font': fonts[format.font],
     '--draft-size': format.size + 'px',

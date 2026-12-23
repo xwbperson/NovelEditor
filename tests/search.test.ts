@@ -74,6 +74,32 @@ describe.runIf(Boolean(process.versions.electron))('SearchService extended modul
     expect(service.query({ projectId, query: '已埋设', scope: 'foreshadowing' })).toHaveLength(1);
   });
 
+  it('pages all occurrences across chapters and treats wildcard symbols literally', () => {
+    const db = new Database(path.join(projectPath, 'project.db'));
+    try {
+      const insert = db.prepare(`INSERT INTO chapters
+        (id,project_id,volume_id,title,content_json,content_text,sort_order,created_at,updated_at)
+        VALUES (?,?,'volume-1',?,'{}',?,?,?,?)`);
+      db.transaction(() => {
+        for (let i=0;i<125;i++) {
+          const id=String(i).padStart(3,'0');
+          insert.run('more-'+id,projectId,id,'桥畔\n旧港灯塔与旧港灯塔'+(i===0?'100%_!':''),
+            i+1,'2026-06-22','2026-06-22');
+        }
+      })();
+    } finally { db.close(); }
+    const input={projectId,scope:'chapter' as const,query:'旧港灯塔'};
+    const last=service.page({...input,page:9});
+    expect(last).toMatchObject({total:250,bodyHits:250});
+    expect(last.items).toHaveLength(10);
+    expect(last.items.at(-1)).toMatchObject({chapterId:'more-124',occurrence:1});
+    expect(last.items[0]?.subtitle).toContain('第 2 段');
+    expect(service.page({...input,query:'%_!',page:1}).total).toBe(1);
+    expect(service.page({...input,query:'.*',page:1}).total).toBe(0);
+    expect(service.query(input)).toHaveLength(125);
+    expect(()=>service.page({...input,page:0})).toThrow('页码');
+  });
+
   it('returns matching results from multiple new modules in all scope', () => {
     const resultTypes = service.query({ projectId, query: '姐姐', scope: 'all' }).map((result) => result.type);
 

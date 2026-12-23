@@ -1,18 +1,19 @@
 import { usePlot } from '../features/plot/context';
 import { useEffect, useMemo, useState } from 'react';
-import { App, Empty, Input, List, Select, Space, Tag, Typography } from 'antd';
+import { App, Empty, Input, List, Pagination, Select, Space, Tag, Typography } from 'antd';
 import { SearchOutlined } from '@ant-design/icons';
-import type { SearchResult, SearchResultType } from '@shared/types/domain';
+import { SEARCH_PAGE_SIZE, type SearchResult, type SearchResultType } from '@shared/types/domain';
 
 type SearchScope = SearchResultType | 'all';
 
-export type SearchMemory = { query: string; scope: SearchScope; target?: string };
+export type SearchMemory = { query: string; scope: SearchScope; target?: string; page?: number };
 
 type SearchPageProps = {
   memory: SearchMemory;
-  onOpenTask:(id:string)=>void;
+  onOpenTask: (id: string) => void;
   projectId: string;
-  onOpenChapter: (chapterId: string, query?: string) => void;
+  onField: (result: SearchResult, query: string) => void;
+  onOpenChapter: (chapterId: string, query?: string, occurrence?: number) => void;
   onOpenOutline: (nodeId: string) => void;
   onOpenCharacter: (characterId: string) => void;
   onOpenTimeline: (eventId: string) => void;
@@ -23,7 +24,7 @@ type SearchPageProps = {
 
 const scopeOptions: Array<{ value: SearchScope; label: string }> = [
   { value: 'all', label: '全部' },
-  {value:'task',label:'创作任务'},
+  { value: 'task', label: '创作任务' },
   { value: 'line', label: '剧情线' },
   { value: 'idea', label: '灵感' },
   { value: 'chapter', label: '正文' },
@@ -37,7 +38,10 @@ const scopeOptions: Array<{ value: SearchScope; label: string }> = [
 ];
 
 const typeLabels: Record<SearchResultType, string> = {
-  task:'任务',line:'剧情线', idea:'灵感', chapter: '正文',
+  task: '任务',
+  line: '剧情线',
+  idea: '灵感',
+  chapter: '正文',
   note: '备注',
   profile: '作品资料',
   worldview: '世界观',
@@ -48,7 +52,10 @@ const typeLabels: Record<SearchResultType, string> = {
 };
 
 const typeColors: Record<SearchResultType, string> = {
-  task:'cyan',line:'blue', idea:'gold', chapter: 'green',
+  task: 'cyan',
+  line: 'blue',
+  idea: 'gold',
+  chapter: 'green',
   note: 'gold',
   profile: 'geekblue',
   worldview: 'lime',
@@ -60,13 +67,17 @@ const typeColors: Record<SearchResultType, string> = {
 
 function highlight(value: string, query: string) {
   if (!query) return value;
-  const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, match => '\\' + match);
-  return value.split(new RegExp('(' + escaped + ')', 'gi')).map((chunk, index) =>
-    index % 2 ? <mark key={index}>{chunk}</mark> : chunk);
+  const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, (match) => '\\' + match);
+  return value
+    .split(new RegExp('(' + escaped + ')', 'gi'))
+    .map((chunk, index) => (index % 2 ? <mark key={index}>{chunk}</mark> : chunk));
 }
 
 export function SearchPage({
-  projectId, memory,onOpenTask,
+  projectId,
+  memory,
+  onOpenTask,
+  onField,
   onOpenChapter,
   onOpenOutline,
   onOpenCharacter,
@@ -75,33 +86,49 @@ export function SearchPage({
   onOpenWorldview,
   onOpenForeshadowing
 }: SearchPageProps): JSX.Element {
-  const {navigate}=usePlot();
+  const { navigate } = usePlot();
   const { message } = App.useApp();
   const [query, setQuery] = useState(memory.query);
   const [scope, setScope] = useState<SearchScope>(memory.scope);
   const [results, setResults] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
 
+  const [page, setPage] = useState(memory.page ?? 1);
+  const [total, setTotal] = useState(0);
+  const [hits, setHits] = useState(0);
+  const changePage = (next: number) => {
+    memory.page = next;
+    setPage(next);
+    memory.target = undefined;
+  };
   const trimmedQuery = query.trim();
 
   useEffect(() => {
+    setResults([]);
+    if (page === 1) setTotal(0);
     if (!trimmedQuery) {
-      setResults([]);
       setLoading(false);
       return;
     }
 
     let active = true;
+    setLoading(true);
     const timer = setTimeout(() => {
-      setLoading(true);
       void window.novelWorkshop.search
-        .query({ projectId, query: trimmedQuery, scope })
+        .page({ projectId, query: trimmedQuery, scope, page })
         .then((result) => {
           if (!active) {
             return;
           }
           if (result.ok) {
-            setResults(result.data);
+            const lastPage = Math.max(1, Math.ceil(result.data.total / SEARCH_PAGE_SIZE));
+            if (page > lastPage) {
+              changePage(lastPage);
+              return;
+            }
+            setTotal(result.data.total);
+            setHits(result.data.bodyHits);
+            setResults(result.data.items);
           } else {
             message.error(result.error.message);
           }
@@ -122,31 +149,42 @@ export function SearchPage({
       active = false;
       clearTimeout(timer);
     };
-  }, [message, projectId, scope, trimmedQuery]);
+  }, [message, projectId, scope, trimmedQuery, page]);
 
   useEffect(() => {
-    if (results.length) document.querySelector('.search-result-item.is-current')?.scrollIntoView({ block: 'nearest' });
+    const box = document.querySelector('.search-results');
+    if (box) box.scrollTop = 0;
+    box?.querySelector('.search-result-item.is-current')?.scrollIntoView({ block: 'nearest' });
   }, [results]);
 
   const description = useMemo(() => {
     if (!trimmedQuery) {
-      return '输入关键词搜索正文、灵感、剧情线、作品资料、世界观、大纲、角色、时间线和伏笔';
+      return '搜索本书正文、备注、任务和故事资料';
     }
-    if (results.length === 0 && !loading) {
+    if (loading) return '正在查找…';
+    if (results.length === 0) {
       return '没有找到匹配内容';
     }
-    return `找到 ${results.length} 条结果`;
-  }, [loading, results.length, trimmedQuery]);
+    return `共 ${total} 条 · 正文 ${hits} 处 · 标题及资料 ${total - hits} 条`;
+  }, [loading, results.length, trimmedQuery, total, hits]);
 
   const openResult = (result: SearchResult): void => {
-    memory.target = result.type + result.targetId;
-    if(result.type==='task'){onOpenTask(result.targetId);return;}
-    if(result.type==='idea'||result.type==='line'){
-      void navigate({kind:result.type,id:result.targetId});
+    memory.target = result.id;
+    if (result.type !== 'chapter') onField(result, trimmedQuery);
+    if (result.type === 'task') {
+      onOpenTask(result.targetId);
+      return;
+    }
+    if (result.type === 'idea' || result.type === 'line') {
+      void navigate({ kind: result.type, id: result.targetId });
       return;
     }
     if (result.type === 'chapter' || result.type === 'note') {
-      onOpenChapter(result.chapterId ?? result.targetId, result.type === 'chapter' ? trimmedQuery : undefined);
+      onOpenChapter(
+        result.chapterId ?? result.targetId,
+        result.occurrence !== undefined ? trimmedQuery : undefined,
+        result.occurrence
+      );
       return;
     }
 
@@ -194,12 +232,25 @@ export function SearchPage({
             prefix={<SearchOutlined />}
             placeholder="搜索本书所有资料"
             value={query}
-            onChange={event => { memory.target = undefined; memory.query = event.target.value; setQuery(memory.query); }}
+            onChange={(event) => {
+              changePage(1);
+              memory.query = event.target.value;
+              setQuery(memory.query);
+            }}
           />
-          <Select className="search-scope" value={scope} options={scopeOptions} onChange={value => { memory.target = undefined; memory.scope = value; setScope(value); }} />
+          <Select
+            className="search-scope"
+            value={scope}
+            options={scopeOptions}
+            onChange={(value) => {
+              changePage(1);
+              memory.scope = value;
+              setScope(value);
+            }}
+          />
         </div>
 
-        <div className="search-results">
+        <div className="search-results" aria-live="polite">
           {!trimmedQuery ? (
             <Empty description="输入关键词开始搜索" />
           ) : results.length === 0 && !loading ? (
@@ -207,16 +258,29 @@ export function SearchPage({
           ) : (
             <List
               loading={loading}
+              rowKey="id"
               dataSource={results}
               renderItem={(result) => (
-                <List.Item className={memory.target === result.type + result.targetId ? 'search-result-item is-current' : 'search-result-item'} role="button" tabIndex={0}
-                  onKeyDown={event => {
+                <List.Item
+                  className={memory.target === result.id ? 'search-result-item is-current' : 'search-result-item'}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(event) => {
+                    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                      event.preventDefault();
+                      const sibling =
+                        event.key === 'ArrowDown'
+                          ? event.currentTarget.nextElementSibling
+                          : event.currentTarget.previousElementSibling;
+                      if (sibling instanceof HTMLElement) sibling.focus();
+                    }
                     if (event.key === 'Enter' || event.key === ' ') {
                       event.preventDefault();
                       openResult(result);
                     }
                   }}
-                  onClick={() => openResult(result)}>
+                  onClick={() => openResult(result)}
+                >
                   <List.Item.Meta
                     title={
                       <Space size={8}>
@@ -226,8 +290,12 @@ export function SearchPage({
                     }
                     description={
                       <div className="search-result-description">
-                        <Typography.Text type="secondary">{highlight(result.subtitle, trimmedQuery)}</Typography.Text>
-                        <Typography.Paragraph ellipsis={{ rows: 2 }}>{highlight(result.snippet, trimmedQuery)}</Typography.Paragraph>
+                        <Typography.Text type="secondary">
+                          {highlight(result.subtitle, trimmedQuery)}
+                        </Typography.Text>
+                        <Typography.Paragraph ellipsis={{ rows: 2 }}>
+                          {highlight(result.snippet, trimmedQuery)}
+                        </Typography.Paragraph>
                       </div>
                     }
                   />
@@ -236,6 +304,18 @@ export function SearchPage({
             />
           )}
         </div>
+        {trimmedQuery && total > SEARCH_PAGE_SIZE && (
+          <Pagination
+            aria-label="搜索结果分页"
+            size="small"
+            current={page}
+            total={total}
+            pageSize={SEARCH_PAGE_SIZE}
+            showSizeChanger={false}
+            showQuickJumper
+            onChange={changePage}
+          />
+        )}
       </div>
     </section>
   );

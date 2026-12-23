@@ -1,3 +1,4 @@
+import {useBackupStatus,localTime} from '../features/writing/useBackupStatus';
 import { WorkspacePanel } from '../features/recovery/WorkspacePanel';
 import { BulbOutlined } from '@ant-design/icons';
 import { lazy, Suspense } from 'react';
@@ -82,6 +83,8 @@ export function ProjectListPage(): JSX.Element {
   );
   const [query, setQuery] = useState('');
   const [workspace, setWorkspace] = useState<AppSettings>();
+  const recent=projects[0]
+  const backup=useBackupStatus(recent?.id,workspace?.autoBackupRoot)
   const visible = useMemo(() => {
     const keyword = query.trim().toLocaleLowerCase();
     if (!keyword) return projects;
@@ -250,6 +253,7 @@ export function ProjectListPage(): JSX.Element {
             <div>
               <strong>{workspace?.workspaceRoot.split(/[\\/]/).pop() || '本地工作区'}</strong>
               <small>{workspace?.autoBackupEnabled ? '已开启自动备份' : '未开启自动备份'}</small>
+              {recent && (backup.latest || backup.error) && <small title={'《'+recent.name+'》 · '+(backup.error||'最近自动备份')}>{backup.error?'备份目录读取失败':'最近作品备份 '+localTime(backup.latest)}</small>}
             </div>
           </div>
           <button type="button" aria-label="设置" aria-haspopup="dialog" onClick={() => setPanel('settings')}>

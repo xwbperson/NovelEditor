@@ -9,14 +9,7 @@ import { ChapterIdeas } from '../features/creation/ChapterIdeas';
 import { useSectionSave } from '../features/writing/useSectionSave';
 import { useEffect, useMemo, useState } from 'react';
 import { App, Button, Empty, Input, Select, Space, Spin, Tag, Typography } from 'antd';
-import {
-  BulbOutlined,
-  DeleteOutlined,
-  LinkOutlined,
-  PlusOutlined,
-  ReloadOutlined,
-  SaveOutlined
-} from '@ant-design/icons';
+import { BulbOutlined, DeleteOutlined, PlusOutlined, ReloadOutlined, SaveOutlined } from '@ant-design/icons';
 import type {
   ApiResult,
   ChapterContext,
@@ -431,13 +424,20 @@ export function RightContextPanel({
 
   return (
     <div className="context-panel">
-      <header className="context-panel-header">
-        <Space size={8}>
-          <LinkOutlined />
-          <Typography.Text strong>章节上下文</Typography.Text>
-        </Space>
+      <div className="chapter-context-tools">
+        <nav className="panel-tabs" aria-label="章节资料">
+          {panels.map((label, i) => (
+            <button key={label} aria-pressed={panel === i} onClick={() => setPanel(i)}>
+              {label}
+              {i === 3 && foreshadowingReminders.length ? ' · ' + foreshadowingReminders.length : ''}
+            </button>
+          ))}
+        </nav>
         <Button
+          type="text"
           size="small"
+          aria-label="刷新章节资料"
+          title="刷新章节资料"
           icon={<ReloadOutlined />}
           onClick={() =>
             void attempt(async () => {
@@ -447,16 +447,7 @@ export function RightContextPanel({
             })
           }
         />
-      </header>
-
-      <nav className="panel-tabs">
-        {panels.map((label, i) => (
-          <button key={label} aria-pressed={panel === i} onClick={() => setPanel(i)}>
-            {label}
-            {i === 3 && foreshadowingReminders.length ? ' · ' + foreshadowingReminders.length : ''}
-          </button>
-        ))}
-      </nav>
+      </div>
       {loading ? (
         <div className="context-loading">
           <Spin />
@@ -480,7 +471,7 @@ export function RightContextPanel({
               </details>
             ))}
           </div>
-          <section hidden={panel !== 5} className="context-section">
+          <section hidden={panel !== 5} className="context-section chapter-notes" data-result-id={chapterId}>
             <div className="context-section-head">
               <Typography.Text strong>本章备注</Typography.Text>
               <small>{notes.text}</small>

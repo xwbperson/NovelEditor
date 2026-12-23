@@ -86,6 +86,8 @@ describe('AutoBackupService', () => {
     const remainingFiles = fs.readdirSync(projectBackupRoot).filter((fileName) => fileName.endsWith('.zip'));
 
     expect(result).toMatchObject({ created: true, deletedOldBackupCount: 2 });
+    expect(service.latest('project-1')).toBe(fs.statSync(result.filePath!).mtime.toISOString());
+    expect(service.latest('other-book')).toBeNull();
     expect(remainingFiles).toHaveLength(3);
     expect(remainingFiles).toContain('手动归档.zip');
     expect(remainingFiles).toContain(path.basename(result.filePath!));

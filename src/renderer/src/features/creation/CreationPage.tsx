@@ -328,7 +328,7 @@ function IdeaLibrary({
           </div>
         </aside>
         {current ? (
-          <article className="idea-detail" key={current.id}>
+          <article className="idea-detail" data-result-id={current.id} key={current.id}>
             <div className="idea-actions">
               {current.trashed ? (
                 <Button

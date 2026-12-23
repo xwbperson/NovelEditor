@@ -168,6 +168,7 @@ export function registerIpcHandlers(): IpcRuntime {
     const project = await projectImportService.importProject(result.filePaths[0]);
     return { imported: true as const, project };
   });
+  handle('autoBackup:latest',id=>autoBackupService.latest(id as string));
   handle('autoBackup:run', (input) => {
     const value = input as { projectId: string; reason: 'dailyFirstSave' | 'close' | 'interval' };
     lastActiveProjectId = value.projectId;
@@ -224,6 +225,7 @@ export function registerIpcHandlers(): IpcRuntime {
   handle('foreshadowing:deleteOccurrence', (input) => foreshadowingService.deleteOccurrence(input as never));
   handle('foreshadowing:delete', (input) => foreshadowingService.delete(input as never));
 
+  handle('search:page',input=>searchService.page(input as Parameters<SearchService['page']>[0]));
   handle('search:query', (input) => searchService.query(input as never));
   handle('search:previewTextReplace', (input) => textReplaceService.preview(input as never));
   handle('search:applyTextReplace', (input) => textReplaceService.apply(input as never));

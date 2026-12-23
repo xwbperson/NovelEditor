@@ -1,11 +1,14 @@
 import type { SearchInput } from '../../shared/types/api';
-import type { SearchResult, SearchResultType } from '../../shared/types/domain';
+import { SEARCH_PAGE_SIZE, type SearchResult, type SearchResultType } from '../../shared/types/domain';
 import { assertNonEmptyString } from '../../shared/validators/inputs';
 import { withProjectDatabase } from '../db/connection';
 import { ProjectService } from './ProjectService';
 
 const SEARCH_TYPES = new Set<SearchResultType>([
-  'task', 'idea', 'line', 'chapter',
+  'task',
+  'idea',
+  'line',
+  'chapter',
   'note',
   'profile',
   'worldview',
@@ -18,7 +21,55 @@ const SEARCH_TYPES = new Set<SearchResultType>([
 export class SearchService {
   constructor(private readonly projectService: ProjectService) {}
 
+  page(input: SearchInput & { page: number }) {
+    if (!Number.isSafeInteger(input.page) || input.page < 1) throw new Error('页码无效');
+    const start = (input.page - 1) * SEARCH_PAGE_SIZE;
+    const items: SearchResult[] = [];
+    let total = 0,
+      bodyHits = 0;
+    const query = typeof input.query === 'string' ? input.query.trim() : '';
+    if (!query) return { items, total, bodyHits };
+    const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu');
+    const others = this.collect(input, (chapter, content) => {
+      let occurrence = 0,
+        paragraph = 1,
+        previous = 0;
+      for (const match of content.matchAll(pattern)) {
+        const at = match.index!;
+        if (total >= start && items.length < SEARCH_PAGE_SIZE) {
+          for (let j = previous; j < at; j++) if (content[j] === '\n') paragraph++;
+          previous = at;
+          items.push({
+            ...chapter,
+            id: chapter.id + ':' + occurrence,
+            occurrence,
+            subtitle: '正文 · 第 ' + paragraph + ' 段 · 本章第 ' + (occurrence + 1) + ' 处',
+            snippet: excerpt(content, at, match[0].length)
+          });
+        }
+        occurrence++;
+        total++;
+      }
+      bodyHits += occurrence;
+      if (!occurrence) {
+        if (total >= start && items.length < SEARCH_PAGE_SIZE)
+          items.push({ ...chapter, subtitle: '章节标题', snippet: chapter.title });
+        total++;
+      }
+    });
+    const offset = Math.max(0, start - total);
+    items.push(...others.slice(offset, offset + SEARCH_PAGE_SIZE - items.length));
+    return { items, total: total + others.length, bodyHits };
+  }
+
   query(input: SearchInput): SearchResult[] {
+    return this.collect(input);
+  }
+
+  private collect(
+    input: SearchInput,
+    collectChapter?: (result: SearchResult, content: string) => void
+  ): SearchResult[] {
     const projectId = assertNonEmptyString(input.projectId, 'Project id');
     const query = typeof input.query === 'string' ? input.query.trim() : '';
     const scope = SEARCH_TYPES.has(input.scope as SearchResultType) ? (input.scope as SearchResultType) : 'all';
@@ -28,37 +79,71 @@ export class SearchService {
     }
 
     const projectPath = this.projectService.getProjectPathOrThrow(projectId);
-    const like = `%${query}%`;
+    const like = `%${query.replace(/[!%_]/g, (c) => '!' + c)}%`;
 
     return withProjectDatabase(projectPath, (db) => {
       const results: SearchResult[] = [];
 
-      if(scope==='all'||scope==='task'){
-        const rows=db.prepare('SELECT payload FROM writing_tasks').pluck().all() as string[];
-        for(const raw of rows){
-          const task=JSON.parse(raw) as import('../../shared/types/studio').Task;
-          const hit=[task.title,task.notes,task.state].find(value=>value.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
-          if(hit)results.push({id:'task:'+task.id,type:'task',projectId,title:task.title,subtitle:'任务 / '+task.state,
-            targetId:task.id,updatedAt:task.updatedAt,snippet:makeSnippet(hit,query,'任务记录')});
+      if (scope === 'all' || scope === 'task') {
+        const rows = db.prepare('SELECT payload FROM writing_tasks').pluck().iterate() as IterableIterator<string>;
+        for (const raw of rows) {
+          const task = JSON.parse(raw) as import('../../shared/types/studio').Task;
+          const hit = [task.title, task.notes, task.state].find((value) =>
+            value.toLocaleLowerCase().includes(query.toLocaleLowerCase())
+          );
+          if (hit)
+            results.push({
+              id: 'task:' + task.id,
+              type: 'task',
+              projectId,
+              title: task.title,
+              subtitle: '任务 / ' + task.state,
+              targetId: task.id,
+              updatedAt: task.updatedAt,
+              snippet: makeSnippet(hit, query, '任务记录')
+            });
         }
       }
-      if (scope==='all'||scope==='idea'||scope==='line') {
-        for(const kind of ['idea','line'] as const) {
-          if(scope!=='all'&&scope!==kind) continue;
-          const fields = kind==='idea'
-            ? {title:'标题',content:'内容',tags_json:'标签',quote:'原文'}
-            : {title:'名称',category:'类型',goal:'目标',opening:'起点',development:'发展',turn:'转折',climax:'高潮',ending:'结局',beats:'章节推进'};
-          const sql=kind==='idea'?
-            "SELECT id,title,content,tags_json,updated_at,json_extract(source_json,'$.quote') AS quote FROM ideas WHERE trashed=0 ORDER BY updated_at DESC":
-            `SELECT *, (SELECT group_concat(plan||char(10)||actual,char(10)) FROM plot_beats
+      if (scope === 'all' || scope === 'idea' || scope === 'line') {
+        for (const kind of ['idea', 'line'] as const) {
+          if (scope !== 'all' && scope !== kind) continue;
+          const fields =
+            kind === 'idea'
+              ? { title: '标题', content: '内容', tags_json: '标签', quote: '原文' }
+              : {
+                  title: '名称',
+                  category: '类型',
+                  goal: '目标',
+                  opening: '起点',
+                  development: '发展',
+                  turn: '转折',
+                  climax: '高潮',
+                  ending: '结局',
+                  beats: '章节推进'
+                };
+          const sql =
+            kind === 'idea'
+              ? "SELECT id,title,content,tags_json,updated_at,json_extract(source_json,'$.quote') AS quote FROM ideas WHERE trashed=0 ORDER BY updated_at DESC"
+              : `SELECT *, (SELECT group_concat(plan||char(10)||actual,char(10)) FROM plot_beats
               WHERE line_id=plot_lines.id) AS beats FROM plot_lines WHERE project_id=? ORDER BY updated_at DESC`;
-          const rows=db.prepare(sql).all(...(kind==='idea'?[]:[projectId])) as Record<string,string>[];
-          for(const row of rows) {
-            const hit=Object.entries(fields).find(([key])=>row[key]?.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
-            if(!hit) continue;
-            results.push({id:kind+':'+row.id,projectId,type:kind,targetId:row.id!,
-              title:row.title||row.content!.slice(0,60),updatedAt:row.updated_at!,
-              subtitle:(kind==='idea'?'灵感':'剧情线')+' / '+hit[1],snippet:makeSnippet(row[hit[0]]!,query,hit[1])});
+          const rows = db.prepare(sql).iterate(...(kind === 'idea' ? [] : [projectId])) as IterableIterator<
+            Record<string, string>
+          >;
+          for (const row of rows) {
+            const hit = Object.entries(fields).find(([key]) =>
+              row[key]?.toLocaleLowerCase().includes(query.toLocaleLowerCase())
+            );
+            if (!hit) continue;
+            results.push({
+              id: kind + ':' + row.id,
+              projectId,
+              type: kind,
+              targetId: row.id!,
+              title: row.title || row.content!.slice(0, 60),
+              updatedAt: row.updated_at!,
+              subtitle: (kind === 'idea' ? '灵感' : '剧情线') + ' / ' + hit[1],
+              snippet: makeSnippet(row[hit[0]]!, query, hit[1])
+            });
           }
         }
       }
@@ -68,11 +153,11 @@ export class SearchService {
           .prepare(
             `SELECT id, project_id, title, content_text, updated_at
              FROM chapters
-             WHERE project_id = ? AND (title LIKE ? OR ${Array.from(query).length>=3 ? "rowid IN (SELECT rowid FROM manuscript_index WHERE content_text LIKE ?)" : "content_text LIKE ?"})
-             ORDER BY updated_at DESC
-             LIMIT 80`
+             WHERE project_id = ? AND (title LIKE ? ESCAPE '!' OR ${query.length >= 3 && !/[!%_]/.test(query) ? 'rowid IN (SELECT rowid FROM manuscript_index WHERE content_text LIKE ?)' : "content_text LIKE ? ESCAPE '!'"})
+             ORDER BY updated_at DESC,id
+             `
           )
-          .all(projectId, like, like) as Array<{
+          .iterate(projectId, like, like) as IterableIterator<{
           id: string;
           project_id: string;
           title: string;
@@ -81,17 +166,19 @@ export class SearchService {
         }>;
 
         for (const row of rows) {
-          results.push({
+          const result: SearchResult = {
             id: `chapter:${row.id}`,
             projectId: row.project_id,
             type: 'chapter',
             title: row.title || '未命名章节',
             subtitle: '正文',
-            snippet: makeSnippet(`${row.title}\n${row.content_text}`, query, '正文命中'),
+            snippet: collectChapter ? '' : makeSnippet(`${row.title}\n${row.content_text}`, query, '正文命中'),
             targetId: row.id,
             chapterId: row.id,
             updatedAt: row.updated_at
-          });
+          };
+          if (collectChapter) collectChapter(result, row.content_text);
+          else results.push(result);
         }
       }
 
@@ -101,11 +188,11 @@ export class SearchService {
             `SELECT n.chapter_id, n.project_id, n.content, n.updated_at, c.title AS chapter_title
              FROM chapter_notes n
              INNER JOIN chapters c ON c.id = n.chapter_id AND c.project_id = n.project_id
-             WHERE n.project_id = ? AND n.content LIKE ?
+             WHERE n.project_id = ? AND n.content LIKE ? ESCAPE '!'
              ORDER BY n.updated_at DESC
-             LIMIT 80`
+             `
           )
-          .all(projectId, like) as Array<{
+          .iterate(projectId, like) as IterableIterator<{
           chapter_id: string;
           project_id: string;
           content: string;
@@ -186,13 +273,13 @@ export class SearchService {
                ON c.id = e.category_id AND c.project_id = e.project_id
              WHERE e.project_id = ?
                AND (
-                 e.title LIKE ? OR e.summary LIKE ? OR e.content LIKE ?
-                 OR e.tags_json LIKE ? OR e.author_note LIKE ? OR c.name LIKE ?
+                 e.title LIKE ? ESCAPE '!' OR e.summary LIKE ? ESCAPE '!' OR e.content LIKE ? ESCAPE '!'
+                 OR e.tags_json LIKE ? ESCAPE '!' OR e.author_note LIKE ? ESCAPE '!' OR c.name LIKE ? ESCAPE '!'
                )
              ORDER BY e.updated_at DESC
-             LIMIT 80`
+             `
           )
-          .all(projectId, like, like, like, like, like, like) as Array<{
+          .iterate(projectId, like, like, like, like, like, like) as IterableIterator<{
           id: string;
           project_id: string;
           title: string;
@@ -231,11 +318,11 @@ export class SearchService {
           .prepare(
             `SELECT id, project_id, title, content, updated_at
              FROM outline_nodes
-             WHERE project_id = ? AND (title LIKE ? OR content LIKE ?)
+             WHERE project_id = ? AND (title LIKE ? ESCAPE '!' OR content LIKE ? ESCAPE '!')
              ORDER BY updated_at DESC
-             LIMIT 80`
+             `
           )
-          .all(projectId, like, like) as Array<{
+          .iterate(projectId, like, like) as IterableIterator<{
           id: string;
           project_id: string;
           title: string;
@@ -339,11 +426,11 @@ export class SearchService {
                FROM characters c
                WHERE c.project_id = ?
              )
-             WHERE searchable_text LIKE ?
+             WHERE searchable_text LIKE ? ESCAPE '!'
              ORDER BY updated_at DESC
-             LIMIT 80`
+             `
           )
-          .all(projectId, like) as Array<{
+          .iterate(projectId, like) as IterableIterator<{
           id: string;
           project_id: string;
           name: string;
@@ -375,11 +462,11 @@ export class SearchService {
                 FROM event_details WHERE id=timeline_events.id) AS extra
              FROM timeline_events
              WHERE project_id = ?
-               AND (title LIKE ? OR story_time_label LIKE ? OR lane_name LIKE ? OR description LIKE ? OR extra LIKE ?)
+               AND (title LIKE ? ESCAPE '!' OR story_time_label LIKE ? ESCAPE '!' OR lane_name LIKE ? ESCAPE '!' OR description LIKE ? ESCAPE '!' OR extra LIKE ? ESCAPE '!')
              ORDER BY updated_at DESC
-             LIMIT 80`
+             `
           )
-          .all(projectId, like, like, like, like, like) as Array<{
+          .iterate(projectId, like, like, like, like, like) as IterableIterator<{
           extra: string;
           id: string;
           project_id: string;
@@ -398,7 +485,7 @@ export class SearchService {
             title: row.title,
             subtitle: [row.lane_name || '时间线', row.story_time_label].filter(Boolean).join(' / '),
             snippet: makeSnippet(
-              `${row.title}\n${row.lane_name}\n${row.story_time_label}\n${row.description}\n${row.extra??""}`,
+              `${row.title}\n${row.lane_name}\n${row.story_time_label}\n${row.description}\n${row.extra ?? ''}`,
               query,
               '时间线命中'
             ),
@@ -455,11 +542,11 @@ export class SearchService {
                LEFT JOIN chapters target ON target.id = f.target_chapter_id
                WHERE f.project_id = ?
              )
-             WHERE searchable_text LIKE ?
+             WHERE searchable_text LIKE ? ESCAPE '!'
              ORDER BY updated_at DESC
-             LIMIT 80`
+             `
           )
-          .all(projectId, like) as Array<{
+          .iterate(projectId, like) as IterableIterator<{
           id: string;
           project_id: string;
           title: string;
@@ -482,9 +569,9 @@ export class SearchService {
         }
       }
 
-      return results
-        .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
-        .slice(0, 120);
+      return results.sort(
+        (left, right) => right.updatedAt.localeCompare(left.updatedAt) || left.id.localeCompare(right.id)
+      );
     });
   }
 }
@@ -500,8 +587,12 @@ function makeSnippet(source: string, query: string, fallback: string): string {
     return text.slice(0, 96);
   }
 
+  return excerpt(text, index, query.length);
+}
+
+function excerpt(text: string, index: number, length: number) {
   const start = Math.max(0, index - 32);
-  const end = Math.min(text.length, index + query.length + 64);
+  const end = Math.min(text.length, index + length + 64);
   const prefix = start > 0 ? '...' : '';
   const suffix = end < text.length ? '...' : '';
   return `${prefix}${text.slice(start, end)}${suffix}`;

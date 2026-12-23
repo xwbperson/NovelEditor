@@ -79,7 +79,9 @@ export function extractPlainText(contentJson: unknown): string {
 }
 
 export function countWritingCharacters(text: string): number {
-  return Array.from(text).filter((char) => !/\s/u.test(char)).length;
+  let count=0;
+  for(const char of text)if(!/\s/u.test(char))count++;
+  return count;
 }
 
 export function countTiptapWords(contentJson: unknown): number {

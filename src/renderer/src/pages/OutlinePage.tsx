@@ -646,7 +646,7 @@ export function OutlinePage({ projectId, volumes, focusNodeId, onOpenChapter }: 
         ]}
       >
         {detailNode ? (
-          <div className="outline-detail-editor">
+          <div className="outline-detail-editor" data-result-id={detailNode?.id}>
             <div className="outline-detail-title-row">
               <Typography.Text type="secondary">{autosave.text}</Typography.Text>
               <Typography.Title level={4}>{detailNode.title}</Typography.Title>

@@ -1,3 +1,5 @@
+import { useBackupStatus } from '../features/writing/useBackupStatus';
+import { useSearchFocus } from '../features/writing/useSearchFocus';
 import { StudioContext, useStudioController } from '../features/writing/studio';
 import { ChapterTabs, ReadingPane } from '../features/writing/ReadingPane';
 import { DirectoryTools } from '../features/writing/DirectoryTools';
@@ -77,7 +79,8 @@ export function BookEditorPage(): JSX.Element {
   const [ideaRevision, setIdeaRevision] = useState(0);
   const [ideaJump, setIdeaJump] = useState<IdeaSource>();
   const [quick, setQuick] = useState<{ source?: IdeaSource; selected?: string }>();
-  const [jump, setJump] = useState<{ id: string; query: string }>();
+  const [jump, setJump] = useState<{ id: string; query: string; occurrence?: number }>();
+  const { focusResult, characterQuery } = useSearchFocus(workspaceView);
   const searchMemory = useRef<import('./SearchPage').SearchMemory>({ query: '', scope: 'all' });
   const [savingProjectProfile, setSavingProjectProfile] = useState(false);
   const [directoryEditing, setDirectoryEditing] = useState(false);
@@ -160,8 +163,23 @@ export function BookEditorPage(): JSX.Element {
     }
   };
 
+  const {
+    latest: backupTime,
+    error: backupError,
+    setError: setBackupError,
+    setLatest: setBackupTime
+  } = useBackupStatus(activeProject?.id, autoBackupSettings?.autoBackupRoot);
+  const failedReason = useRef<AutoBackupReason>();
+  const retryBackup = async () => {
+    await saveNow();
+    if (!failedReason.current || !activeProject) {
+      setSafety(true);
+      return;
+    }
+    await triggerAutoBackup(failedReason.current, true);
+  };
   const triggerAutoBackup = useCallback(
-    async (reason: AutoBackupReason): Promise<void> => {
+    async (reason: AutoBackupReason, retry = false): Promise<void> => {
       if (!activeProject) {
         return;
       }
@@ -170,14 +188,25 @@ export function BookEditorPage(): JSX.Element {
           projectId: activeProject.id,
           reason
         });
-        if (!result.ok) {
-          message.warning(`自动备份失败：${result.error.message}`);
+        if (!result.ok) throw new Error(result.error.message);
+        if (retry && !result.data.created) {
+          setSafety(true);
+          return;
+        }
+        if (result.data.created) {
+          failedReason.current = undefined;
+          setBackupTime(new Date().toISOString());
+          setBackupError('');
+          message.destroy('backup-failure');
         }
       } catch (error) {
-        message.warning(`自动备份失败：${error instanceof Error ? error.message : '未知错误'}`);
+        failedReason.current = reason;
+        const detail = error instanceof Error ? error.message : '未知错误';
+        setBackupError(detail);
+        message.warning({ key: 'backup-failure', content: '自动备份失败，' + detail });
       }
     },
-    [activeProject?.id, message]
+    [activeProject?.id, message, setBackupTime, setBackupError]
   );
 
   useEffect(() => {
@@ -291,14 +320,15 @@ export function BookEditorPage(): JSX.Element {
   const openChapterFromWorkspace = async (
     chapterId: string,
     query?: string,
-    source?: IdeaSource
+    source?: IdeaSource,
+    occurrence?: number
   ): Promise<void> => {
     try {
       await saveNow();
       if (chapterId !== currentChapter?.id) await selectChapter(chapterId);
       if (useWorkshopStore.getState().currentChapter?.id !== chapterId) return;
       setIdeaJump(source);
-      setJump(query ? { id: chapterId, query } : undefined);
+      setJump(query ? { id: chapterId, query, occurrence } : undefined);
       setWorkspaceView('writing');
       setFocusMode(false);
     } catch {
@@ -308,7 +338,7 @@ export function BookEditorPage(): JSX.Element {
 
   useEffect(() => {
     if (workspaceView === 'writing' && jump?.id === currentChapter?.id && jump) {
-      editorRef.current?.find(false, jump.query);
+      editorRef.current?.find(false, jump.query, jump.occurrence);
       setJump(undefined);
     }
   }, [jump, workspaceView, currentChapter?.id]);
@@ -446,7 +476,8 @@ export function BookEditorPage(): JSX.Element {
     } catch (error) {
       message.error({
         key: chapterSaveMessage,
-        content: error instanceof Error ? '保存失败。' + error.message : '正文或章节资料未保存，请检查输入和磁盘后重试'
+        content:
+          error instanceof Error ? '保存失败。' + error.message : '正文或章节资料未保存，请检查输入和磁盘后重试'
       });
     }
   }, [message, saveNow]);
@@ -609,6 +640,7 @@ export function BookEditorPage(): JSX.Element {
         <CharactersPage
           projectId={activeProject.id}
           volumes={volumes}
+          searchQuery={characterQuery}
           focusCharacterId={focusedCharacterId}
           onOpenChapter={(chapterId) => void openChapterFromWorkspace(chapterId)}
           onOpenForeshadowing={(foreshadowingId) => void openForeshadowing(foreshadowingId)}
@@ -648,7 +680,17 @@ export function BookEditorPage(): JSX.Element {
             void switchWorkspace('tasks');
           }}
           memory={searchMemory.current}
-          onOpenChapter={(chapterId, query) => void openChapterFromWorkspace(chapterId, query)}
+          onField={(result, query) => {
+            if (result.type === 'note') {
+              studio.setPanel(5);
+              setCompare(undefined);
+              setWorkbenchLayout((old) => ({ ...old, contextHidden: false }));
+            }
+            focusResult(result, query);
+          }}
+          onOpenChapter={(chapterId, query, occurrence) =>
+            void openChapterFromWorkspace(chapterId, query, undefined, occurrence)
+          }
           onOpenOutline={(nodeId) => void openOutlineNode(nodeId)}
           onOpenCharacter={(characterId) => void openCharacter(characterId)}
           onOpenTimeline={(eventId) => void openTimelineEvent(eventId)}
@@ -725,7 +767,7 @@ export function BookEditorPage(): JSX.Element {
               </Button>
             )}
             {!comparing && (
-              <Tooltip title={contextHidden ? '展开章节资料' : '收起章节资料'}>
+              <Tooltip placement="bottom" title={contextHidden ? '展开章节资料' : '收起章节资料'}>
                 <Button
                   type="text"
                   aria-label="切换章节资料"
@@ -973,6 +1015,19 @@ export function BookEditorPage(): JSX.Element {
       ) : null}
 
       <StatusBar
+        savedAt={currentChapter?.lastSavedAt}
+        backupTime={backupTime}
+        backupError={backupError}
+        autoEnabled={autoBackupSettings?.autoBackupEnabled}
+        canRetry={!!failedReason.current}
+        retrySave={handleRetrySave}
+        retryBackup={() => void plots.attempt(retryBackup)}
+        openSafety={() =>
+          void plots.attempt(async () => {
+            await saveNow();
+            setSafety(true);
+          })
+        }
         saveState={saveState}
         chapterTitle={findChapterDisplayTitle(volumes, currentChapter?.id, chapterNumberingMode)}
         currentWordCount={currentWordCount}

@@ -1,3 +1,4 @@
+import { localTime } from '../features/writing/useBackupStatus';
 import {
   BarChartOutlined,
   CheckCircleOutlined,
@@ -9,6 +10,14 @@ import {
 import type { SaveState, WritingDailyStats } from '@shared/types/domain';
 
 type StatusBarProps = {
+  savedAt?: string | null;
+  backupTime?: string | null;
+  backupError: string;
+  autoEnabled?: boolean;
+  canRetry: boolean;
+  retrySave: () => void;
+  retryBackup: () => void;
+  openSafety: () => void;
   saveState: SaveState;
   chapterTitle?: string;
   currentWordCount: number;
@@ -36,6 +45,14 @@ function formatSigned(value: number): string {
 }
 
 export function StatusBar({
+  savedAt,
+  backupTime,
+  backupError,
+  autoEnabled,
+  canRetry,
+  retrySave,
+  retryBackup,
+  openSafety,
   saveState,
   chapterTitle,
   currentWordCount,
@@ -45,10 +62,17 @@ export function StatusBar({
   const save = saveLabel(saveState);
   return (
     <footer className="status-bar">
-      <span className={save.className}>
-        {save.icon}
-        {save.text}
-      </span>
+      {saveState === 'failed' ? (
+        <button className="status-failed" onClick={retrySave}>
+          保存失败 · 重试
+        </button>
+      ) : (
+        <span role="status" className={save.className}>
+          {save.icon}
+          {save.text}
+          {saveState === 'saved' && savedAt ? ' ' + localTime(savedAt) : ''}
+        </span>
+      )}
       <span>{chapterTitle ?? '未选择'}</span>
       <span>本章 {currentWordCount}</span>
       <span>全书 {totalWordCount}</span>
@@ -57,7 +81,21 @@ export function StatusBar({
         今日净增 {formatSigned(todayStats?.wordDelta ?? 0)}
       </span>
       <span>今日保存 {todayStats?.saveCount ?? 0}次</span>
-      <span style={{ marginLeft: 'auto' }}>本地写作</span>
+      <button
+        className={'backup-info' + (backupError ? ' status-failed' : '')}
+        title={backupError || '查看数据安全与恢复'}
+        onClick={backupError && canRetry ? retryBackup : openSafety}
+      >
+        {backupError
+          ? canRetry
+            ? '备份异常 · 重试'
+            : '备份异常 · 查看'
+          : !autoEnabled
+            ? '自动备份关闭'
+            : backupTime
+              ? '自动备份 ' + localTime(backupTime)
+              : '暂无自动备份'}
+      </button>
     </footer>
   );
 }

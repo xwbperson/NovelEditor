@@ -109,7 +109,7 @@ export const BookProfilePage = forwardRef<BookProfilePageHandle, BookProfilePage
         </nav>
 
         {activeTab === 'info' ? (
-          <div className="book-profile-info-scroll">
+          <div className="book-profile-info-scroll" data-result-id={infoDraft.projectId}>
             <section className="book-profile-info-band">
               <div className="book-profile-cover-column">
                 <label
@@ -315,7 +315,7 @@ export const BookProfilePage = forwardRef<BookProfilePageHandle, BookProfilePage
                     </Button>
                   </header>
 
-                  <div className="worldview-detail-scroll">
+                  <div className="worldview-detail-scroll" data-result-id={entryDraft?.id}>
                     <div className="worldview-detail-fields">
                       <label>
                         <span>条目标题</span>

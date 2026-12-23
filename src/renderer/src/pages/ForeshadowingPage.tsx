@@ -422,7 +422,7 @@ export function ForeshadowingPage({
                 </div>
               </aside>
 
-              <section className="foreshadowing-detail-panel">
+              <section className="foreshadowing-detail-panel" data-result-id={selected?.id}>
                 {selected ? (
                   <>
                     <div className="foreshadowing-detail-heading">
