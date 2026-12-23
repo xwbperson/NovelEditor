@@ -306,7 +306,7 @@ function IdeaLibrary({
                     {item.starred && <StarFilled />}
                     {item.title || item.content.trim().split('\n')[0]}
                   </strong>
-                  <span>
+                  <span className="idea-summary">
                     {item.title
                       ? item.content
                       : item.content.trim().split('\n').slice(1).join(' ') ||
@@ -315,6 +315,7 @@ function IdeaLibrary({
                   </span>
                   <small>
                     <b data-state={item.state}>{ideaStates[item.state]}</b>
+                    {item.category && <span title={item.category}>{item.category}</span>}
                     {stamp(item.updatedAt)}
                   </small>
                 </button>

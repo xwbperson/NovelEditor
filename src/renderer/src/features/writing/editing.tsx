@@ -16,11 +16,43 @@ const pairs: Record<string, [string, keyof EditorFormat]> = {
   '『': ['』', 'quotes'],
   '（': ['）', 'brackets'],
   '(': [')', 'brackets'],
-  '【': ['】', 'brackets'],
   '[': [']', 'brackets'],
+  '【': ['】', 'brackets'],
+  '〔': ['〕', 'brackets'],
   '《': ['》', 'books'],
   '〈': ['〉', 'books']
 };
+export function deletePair(view: EditorView, event: KeyboardEvent, format: EditorFormat) {
+  const { selection, doc, tr } = view.state;
+  if (
+    !selection.empty ||
+    view.composing ||
+    event.isComposing ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey
+  )
+    return false;
+  const { $from, from } = selection;
+  if (
+    !$from.parent.isTextblock ||
+    $from.parent.type.spec.code ||
+    $from.parentOffset === 0 ||
+    $from.parentOffset === $from.parent.content.size
+  )
+    return false;
+  const pair = pairs[doc.textBetween(from - 1, from)];
+  if (!pair || !format[pair[1]] || doc.textBetween(from, from + 1) !== pair[0]) return false;
+  view.dispatch(
+    closeHistory(tr)
+      .delete(from - 1, from + 1)
+      .scrollIntoView()
+  );
+  view.dispatch(closeHistory(view.state.tr));
+  return true;
+}
+
 export function pairInput(view: EditorView, from: number, to: number, text: string, format: EditorFormat) {
   if (
     view.composing ||
@@ -31,8 +63,17 @@ export function pairInput(view: EditorView, from: number, to: number, text: stri
   const pair = pairs[text];
   const tr = view.state.tr;
   if (pair && format[pair[1]]) {
-    tr.insertText(pair[0], to, to).insertText(text, from, from);
+    closeHistory(tr).insertText(pair[0], to, to).insertText(text, from, from);
     tr.setSelection(TextSelection.create(tr.doc, from + 1, to + 1));
+  } else if (
+    from === to &&
+    text.length > 1 &&
+    Object.values(pairs).some(
+      ([right, k]) => format[k] && text.endsWith(right) && view.state.doc.textBetween(from, from + 1) === right
+    )
+  ) {
+    tr.insertText(text.slice(0, -1), from, from);
+    tr.setSelection(TextSelection.create(tr.doc, from + text.length));
   } else if (
     from === to &&
     Object.values(pairs).some(([right, k]) => right === text && format[k]) &&
@@ -41,6 +82,7 @@ export function pairInput(view: EditorView, from: number, to: number, text: stri
     tr.setSelection(TextSelection.create(tr.doc, from + 1));
   } else return false;
   view.dispatch(tr.scrollIntoView());
+  view.dispatch(closeHistory(view.state.tr));
   return true;
 }
 export function measureEdit(tr: Transaction, last: number, now: number) {

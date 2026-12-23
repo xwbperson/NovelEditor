@@ -113,6 +113,9 @@ describe.runIf(Boolean(process.versions.electron))('创作管理', () => {
       { type: 'text', text: '那天，旧' }, { type: 'text', text: '港', marks: [{ type: 'bold' }] },
       { type: 'text', text: '的钟' }
     ] }] });
+    const repeated = schema.node('doc',{},[schema.node('paragraph',{},schema.text('山风山'))]);
+    expect(findSource(repeated,{...source,quote:'山',position:2,offset:0})).toEqual({position:2,exact:false});
+    expect(findSource(repeated,{...source,quote:'山',position:3,offset:0})).toEqual({position:3,exact:true});
     expect(findSource(doc, source)).toEqual({ position: 6, exact: true });
     expect(findSource(doc, { ...source, quote: '已改写', position: 500 }))
       .toEqual({ position: doc.content.size, exact: false });

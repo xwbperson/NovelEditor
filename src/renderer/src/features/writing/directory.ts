@@ -170,3 +170,8 @@ export function relativeDropPosition(info: DirectoryDropInfo): number {
   const targetPositionIndex = Number(String(info.node.pos ?? '').split('-').pop() ?? 0);
   return info.dropPosition - targetPositionIndex;
 }
+
+export function volumeInsertionIndex(info: DirectoryDropInfo, collapsed: boolean, count: number): number {
+  const atStart = info.dropToGap ? relativeDropPosition(info) < 0 : !collapsed;
+  return atStart ? 0 : count;
+}

@@ -1,7 +1,20 @@
 import { chapterSaveMessage } from './useChapterSave';
 import { useStudio } from './studio';
 import { useLayoutEffect, useRef, useMemo, useState } from 'react';
-import { App, Button, Dropdown, Form, Input, Modal, Radio, Space, Tooltip, Tree, Typography } from 'antd';
+import {
+  App,
+  AutoComplete,
+  Button,
+  Dropdown,
+  Form,
+  Input,
+  Modal,
+  Radio,
+  Space,
+  Tooltip,
+  Tree,
+  Typography
+} from 'antd';
 import type { DataNode } from 'antd/es/tree';
 import type { MenuProps } from 'antd';
 import type { DeleteVolumeStrategy } from '@shared/types/api';
@@ -14,6 +27,8 @@ import {
   FileTextOutlined,
   FolderAddOutlined,
   FolderOutlined,
+  AimOutlined,
+  SearchOutlined,
   LeftOutlined
 } from '@ant-design/icons';
 import type { ChapterSummary, VolumeSummary } from '@shared/types/domain';
@@ -33,7 +48,8 @@ import {
   swapItems,
   moveVolumeToIndex,
   moveChapterToLocation,
-  relativeDropPosition
+  relativeDropPosition,
+  volumeInsertionIndex
 } from './directory';
 
 type CreateChapterValue = {
@@ -80,6 +96,50 @@ export function ChapterDirectory({
     () => (directoryEditMode ? directoryDraft : cloneDirectoryVolumes(volumes)),
     [directoryEditMode, directoryDraft, volumes]
   );
+
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [lookup, setLookup] = useState('');
+  const expandedKeys = useMemo(
+    () => directoryVolumes.filter((v) => !collapsed.has(v.id)).map((v) => volumeTreeKey(v.id)),
+    [directoryVolumes, collapsed]
+  );
+  const active = useMemo(
+    () => currentChapter && findChapterLocation(directoryVolumes, currentChapter.id),
+    [directoryVolumes, currentChapter?.id]
+  );
+  const activeVolume = active && directoryVolumes[active.volumeIndex];
+  const activeNumber =
+    active && chapterDisplayOrder(directoryVolumes, active.volumeIndex, active.chapterIndex, chapterNumberingMode);
+  const activeLabel =
+    activeNumber && currentChapter ? chapterDisplayTitle(activeNumber, currentChapter.title) : '';
+  const options = useMemo(() => {
+    const term = lookup.trim().toLocaleLowerCase();
+    if (!term) return [];
+    const found: { value: string; label: string }[] = [];
+    let order = 0;
+    directoryVolumes.forEach((volume, i) =>
+      volume.chapters.forEach((chapter, j) => {
+        order++;
+        const number = chapterNumberingMode === 'book' ? order : j + 1;
+        const name = chapterDisplayTitle(number, chapter.title);
+        if (/^\d+$/.test(term) ? Number(term) === number : name.toLocaleLowerCase().includes(term))
+          found.push({ value: chapter.id, label: volumeDisplayTitle(i + 1, volume.title) + ' · ' + name });
+      })
+    );
+    return found;
+  }, [lookup, directoryVolumes, chapterNumberingMode]);
+  const reveal = (chapterId: string) => {
+    const location = findChapterLocation(directoryVolumes, chapterId);
+    const volume = location && directoryVolumes[location.volumeIndex];
+    if (!volume) return;
+    setCollapsed((old) => {
+      if (!old.has(volume.id)) return old;
+      const next = new Set(old);
+      next.delete(volume.id);
+      return next;
+    });
+    requestAnimationFrame(() => tree.current?.scrollTo({ key: chapterTreeKey(chapterId), align: 'top' }));
+  };
 
   const handleSelectChapter = async (chapterId: string): Promise<void> => {
     if (chapterId === currentChapter?.id) {
@@ -250,7 +310,12 @@ export function ChapterDirectory({
           return items;
         }
 
-        const targetIndex = info.dropToGap && dropPosition < 0 ? 0 : targetVolume.chapters.length;
+        // rc-tree represents the gap before the first chapter as a drop inside its expanded parent.
+        const targetIndex = volumeInsertionIndex(
+          info,
+          collapsed.has(targetVolumeId),
+          targetVolume.chapters.length
+        );
         return moveChapterToLocation(items, draggedChapterId, targetVolumeId, targetIndex);
       }
 
@@ -508,8 +573,12 @@ export function ChapterDirectory({
     return () => observer.disconnect();
   }, []);
   useLayoutEffect(() => {
-    if (currentChapter) tree.current?.scrollTo({ key: chapterTreeKey(currentChapter.id) });
-  }, [currentChapter?.id, height]);
+    if (currentChapter) reveal(currentChapter.id);
+  }, [currentChapter?.id]);
+  useLayoutEffect(() => {
+    if (currentChapter && activeVolume && !collapsed.has(activeVolume.id))
+      tree.current?.scrollTo({ key: chapterTreeKey(currentChapter.id) });
+  }, [height]);
   const treeData = useMemo<DataNode[]>(
     () =>
       directoryVolumes.map((volume, volumeIndex) => ({
@@ -519,7 +588,22 @@ export function ChapterDirectory({
             <div className={directoryEditMode ? 'tree-row directory-editing-row' : 'tree-row'}>
               <span className="tree-row-label">
                 <FolderOutlined />
-                <span className="tree-row-text">{volumeDisplayTitle(volumeIndex + 1, volume.title)}</span>
+                <span className="tree-row-text" title={volumeDisplayTitle(volumeIndex + 1, volume.title)}>
+                  {volumeDisplayTitle(volumeIndex + 1, volume.title)}
+                </span>
+                {!directoryEditMode && activeVolume?.id === volume.id && collapsed.has(volume.id) && (
+                  <button
+                    type="button"
+                    className="current-folded"
+                    title={activeLabel}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (currentChapter) reveal(currentChapter.id);
+                    }}
+                  >
+                    正在写 · 第{activeNumber}章
+                  </button>
+                )}
               </span>
               {directoryEditMode ? (
                 <Space size={2} className="tree-row-edit-actions">
@@ -601,9 +685,18 @@ export function ChapterDirectory({
               menu={chapterContextMenu(volume, volumeIndex, chapter, chapterIndex)}
             >
               <div className={directoryEditMode ? 'tree-row directory-editing-row' : 'tree-row'}>
-                <span className="tree-row-label chapter-label">
+                <span
+                  className="tree-row-label chapter-label"
+                  aria-current={chapter.id === currentChapter?.id ? 'page' : undefined}
+                >
                   <FileTextOutlined />
-                  <span className="tree-row-text">
+                  <span
+                    className="tree-row-text"
+                    title={chapterDisplayTitle(
+                      chapterDisplayOrder(directoryVolumes, volumeIndex, chapterIndex, chapterNumberingMode),
+                      chapter.title
+                    )}
+                  >
                     {chapterDisplayTitle(
                       chapterDisplayOrder(directoryVolumes, volumeIndex, chapterIndex, chapterNumberingMode),
                       chapter.title
@@ -714,7 +807,19 @@ export function ChapterDirectory({
           )
         }))
       })),
-    [chapterNumberingMode, directoryVolumes, directoryEditMode, volumes, saveNow, studio]
+    [
+      chapterNumberingMode,
+      directoryVolumes,
+      directoryEditMode,
+      volumes,
+      saveNow,
+      studio,
+      activeVolume,
+      collapsed,
+      activeLabel,
+      activeNumber,
+      currentChapter?.id
+    ]
   );
 
   return (
@@ -766,6 +871,45 @@ export function ChapterDirectory({
             </Space>
           )}
         </div>
+        {!directoryEditMode && (
+          <div className="directory-lookup">
+            <AutoComplete
+              value={lookup}
+              options={options}
+              defaultActiveFirstOption
+              filterOption={false}
+              popupMatchSelectWidth={360}
+              notFoundContent={lookup.trim() ? '没有匹配的章节' : null}
+              onChange={setLookup}
+              onInputKeyDown={(event) => {
+                if (event.key === 'Escape') setLookup('');
+              }}
+              onSelect={(id) => {
+                setLookup('');
+                if (id === currentChapter?.id) reveal(id);
+                else void handleSelectChapter(id);
+              }}
+            >
+              <Input
+                size="small"
+                allowClear
+                prefix={<SearchOutlined />}
+                placeholder="查找章名或章号"
+                aria-label="查找章名或章号"
+              />
+            </AutoComplete>
+            <Tooltip placement="right" title={activeLabel ? '定位到 ' + activeLabel : '定位当前章'}>
+              <Button
+                size="small"
+                type="text"
+                aria-label="定位当前章"
+                icon={<AimOutlined />}
+                disabled={!currentChapter}
+                onClick={() => currentChapter && reveal(currentChapter.id)}
+              />
+            </Tooltip>
+          </div>
+        )}
         <div ref={bounds} style={{ flex: 1, minHeight: 0 }}>
           <Tree
             ref={tree}
@@ -774,8 +918,16 @@ export function ChapterDirectory({
             blockNode
             className="outline-tree"
             draggable={directoryEditMode}
+            allowDrop={({ dragNode, dropNode, dropPosition }) =>
+              dropPosition !== 0 || Boolean(extractChapterId(dragNode.key) && extractVolumeId(dropNode.key))
+            }
             treeData={treeData}
-            defaultExpandAll
+            expandedKeys={expandedKeys}
+            onExpand={(keys) =>
+              setCollapsed(
+                new Set(directoryVolumes.filter((v) => !keys.includes(volumeTreeKey(v.id))).map((v) => v.id))
+              )
+            }
             selectedKeys={currentChapter ? [chapterTreeKey(currentChapter.id)] : []}
             onDrop={(info) => handleDirectoryDrop(info as DirectoryDropInfo)}
             onSelect={(keys) => {

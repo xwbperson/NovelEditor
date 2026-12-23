@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SaveQueue, saveAfterBody } from '../src/renderer/src/features/writing/saveQueue';
-import { moveChapterToLocation, type DirectoryDraftVolume } from '../src/renderer/src/features/writing/directory';
+import { volumeInsertionIndex, moveChapterToLocation, type DirectoryDraftVolume } from '../src/renderer/src/features/writing/directory';
 import { themes, resolveTheme } from '../src/renderer/src/theme/catalog';
 import { defineTheme } from '../src/renderer/src/theme/palette';
 
@@ -67,6 +67,14 @@ it('moves a chapter across volumes without modifying the original draft', () => 
   const moved = moveChapterToLocation(volumes, 'ch', 'second', 0);
   expect(moved.map(v => v.chapters.length)).toEqual([0, 1]);
   expect(volumes[0]?.chapters[0]?.id).toBe('ch');
+});
+
+it('places a drop beneath an expanded volume before its first chapter', () => {
+  const drop = { dragNode: { key: 'chapter:b' }, node: { key: 'volume:v', pos: '0-2' }, dropPosition: 2, dropToGap: false };
+  expect(volumeInsertionIndex(drop, false, 3)).toBe(0);
+  expect(volumeInsertionIndex(drop, true, 3)).toBe(3);
+  expect(volumeInsertionIndex({ ...drop, dropToGap: true, dropPosition: 1 }, true, 3)).toBe(0);
+  expect(volumeInsertionIndex({ ...drop, dropToGap: true, dropPosition: 3 }, true, 3)).toBe(3);
 });
 
 describe('theme registry', () => {

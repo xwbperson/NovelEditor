@@ -233,3 +233,26 @@
  .writing-metrics>div+div {padding-inline:18px}
  .long-progress{overflow:auto}
 }
+
+.idea-dock {
+  position:fixed; right:24px; bottom:54px; z-index:950;
+  width:min(430px,calc(100vw - 48px)); max-height:calc(100vh - 116px); overflow:auto;
+  padding:14px 18px 16px; border-radius:14px; color:var(--ink); background:var(--nw-surface);
+  border:1px solid var(--nw-border); box-shadow:0 12px 40px rgb(0 0 0 / 18%);
+}
+.idea-dock header {display:flex; align-items:center; justify-content:space-between; color:var(--accent);}
+.idea-dock .idea-fields {gap:9px;}
+.idea-dock .idea-quote {padding:9px 12px; font-size:13px;}
+.idea-dock .idea-quote p {max-height:5.6em; overflow:auto; margin:4px 0;}
+.idea-list > button:not(.ant-btn) {padding:11px 13px; gap:4px; min-height:74px;}
+.idea-list > button > .idea-summary:not(:empty) {display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; white-space:normal; line-height:1.5; overflow-wrap:anywhere;}
+.idea-list small {gap:8px; align-items:center;}
+.idea-list small span {flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.chapter-editor-content .idea-origin {background:var(--paper-hit,var(--editor-hit)); outline:1px solid var(--paper-accent,var(--accent)); border-radius:3px;}
+
+.chapter-idea-source {
+  display:block; width:100%; padding:6px 9px; margin:4px 0 9px;
+  border:0; border-left:2px solid var(--accent); color:var(--soft); background:var(--nw-hover-bg);
+  text-align:left; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer;
+}
+.chapter-idea-source:hover {color:var(--accent);}

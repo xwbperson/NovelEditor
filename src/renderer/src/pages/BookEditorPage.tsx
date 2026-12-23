@@ -117,7 +117,31 @@ export function BookEditorPage(): JSX.Element {
   const isFocusMode = focusMode && workspaceView === 'writing';
   const isDirectoryCollapsed = workspaceView === 'writing' && (workbenchLayout.directoryCollapsed || comparing);
 
+  const workbench = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const root = workbench.current;
+    if (!root || !isFocusMode) return;
+    let timer: number;
+    const show = () => {
+      root.classList.remove('focus-quiet');
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => root.classList.add('focus-quiet'), 2200);
+    };
+    show();
+    root.addEventListener('pointermove', show);
+    root.addEventListener('pointerdown', show);
+    return () => {
+      window.clearTimeout(timer);
+      root.classList.remove('focus-quiet');
+      root.removeEventListener('pointermove', show);
+      root.removeEventListener('pointerdown', show);
+    };
+  }, [isFocusMode]);
   const openQuick = () => {
+    if (quick) {
+      document.querySelector<HTMLTextAreaElement>('.idea-dock textarea')?.focus();
+      return;
+    }
     const title = findChapterDisplayTitle(volumes, currentChapter?.id, chapterNumberingMode) ?? '未命名章节';
     setQuick(workspaceView === 'writing' ? (editorRef.current?.capture(title) ?? {}) : {});
   };
@@ -493,7 +517,7 @@ export function BookEditorPage(): JSX.Element {
   useEffect(() => {
     if (workspaceView !== 'writing') return;
     const shortcut = (event: KeyboardEvent) => {
-      if ((event.target as HTMLElement)?.closest('.reading-pane')) return;
+      if ((event.target as HTMLElement)?.closest('.reading-pane, .idea-dock')) return;
       if (event.isComposing || document.querySelector('.ant-modal-wrap:not([style*="display: none"])')) return;
       if (event.key === 'Escape') {
         if (editorRef.current?.closeFind()) event.preventDefault();
@@ -849,7 +873,7 @@ export function BookEditorPage(): JSX.Element {
     .join(' ');
 
   return (
-    <main className={workbenchClassName} style={workbenchStyle}>
+    <main ref={workbench} className={workbenchClassName} style={workbenchStyle}>
       <header className="top-menu">
         <Space>
           <Tooltip title="返回项目列表">
@@ -986,6 +1010,7 @@ export function BookEditorPage(): JSX.Element {
       <SaveScope.Provider value={registry}>
         {quick && activeProject && (
           <IdeaComposer
+            inline={workspaceView === 'writing'}
             projectId={activeProject.id}
             {...quick}
             onClose={(saved) => {

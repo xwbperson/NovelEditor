@@ -1,6 +1,6 @@
 import { useLayoutEffect } from 'react';
 import { useStudio } from '../features/writing/studio';
-import { Cleanup, measureEdit, pairInput } from '../features/writing/editing';
+import { Cleanup, measureEdit, pairInput, deletePair } from '../features/writing/editing';
 import { readFormat } from '../features/writing/editorPreferences';
 import type { Activity } from '@shared/types/studio';
 import { closeHistory } from '@tiptap/pm/history';
@@ -83,7 +83,9 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
         if (view.isDestroyed || !view.hasFocus() || view.composing || !prefs.current?.typewriter) return;
         const rect = view.coordsAtPos(view.state.selection.head);
         const offset =
-          (rect.top + rect.bottom) / 2 - view.dom.getBoundingClientRect().top - view.dom.clientHeight / 2;
+          (rect.top + rect.bottom) / 2 -
+          view.dom.getBoundingClientRect().top -
+          (view.dom.clientHeight * prefs.current.lineHeightPercent) / 100;
         if (Math.abs(offset) > 1) view.dom.scrollTop += offset;
       });
     };
@@ -93,7 +95,11 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
     };
     useLayoutEffect(() => cancelCenter, []);
     const editor = useEditor({
-      extensions: [StarterKit.configure({ heading: { levels: [1, 2, 3, 4] } }), Underline, Manuscript],
+      extensions: [
+        StarterKit.configure({ history: { newGroupDelay: 750 }, heading: { levels: [1, 2, 3, 4] } }),
+        Underline,
+        Manuscript
+      ],
       content: chapter?.contentJson ?? EMPTY_TIPTAP_DOC,
       editorProps: {
         scrollThreshold: { top: 26, bottom: 46, left: 0, right: 0 },
@@ -119,7 +125,8 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
             return false;
           const anchor = view.posAtDOM(native.anchorNode, native.anchorOffset);
           const head = view.posAtDOM(native.focusNode, native.focusOffset);
-          if (anchor === selection.anchor && head === selection.head) return false;
+          if (anchor === selection.anchor && head === selection.head)
+            return prefs.current ? deletePair(view, event, prefs.current) : false;
           if (
             anchor >= 0 &&
             head >= 0 &&
@@ -128,7 +135,7 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
           ) {
             view.dispatch(tr.setSelection(TextSelection.create(doc, anchor, head)));
           }
-          return false;
+          return prefs.current ? deletePair(view, event, prefs.current) : false;
         },
         handleTextInput: (view, from, to, text) =>
           prefs.current ? pairInput(view, from, to, text, prefs.current) : false,
@@ -169,7 +176,7 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
         const now = performance.now();
         onDirty(json, countDocument(active.state.doc), measureEdit(transaction, last.current, now));
         last.current = now;
-        if (active.isFocused && !active.view.composing) centerLine(active.view);
+        if (active.isFocused && !active.view.composing && active.state.selection.empty) centerLine(active.view);
       }
     });
     const { format, change, style } = useFormat(editor);
@@ -211,7 +218,7 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
       return true;
     };
     useImperativeHandle(ref, () => ({
-      focus: () => editor?.commands.focus(),
+      focus: () => editor?.commands.focus(undefined, { scrollIntoView: false }),
       find,
       closeFind,
       capture: (title) => (editor && chapter ? captureIdea(editor, chapter.id, title) : undefined),
@@ -339,7 +346,14 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
     ];
 
     return (
-      <div className={'chapter-editor-shell' + (format.typewriter ? ' typewriter' : '')} style={style}>
+      <div
+        className={
+          'chapter-editor-shell' +
+          (format.typewriter ? ' typewriter' : '') +
+          (format.paragraphHighlight ? ' highlight-paragraph' : '')
+        }
+        style={style}
+      >
         {cleanup && <Cleanup editor={editor} close={() => setCleanup(false)} />}
         {preview && <SplitChapter preview={preview} close={() => setPreview(undefined)} />}
         <div ref={toolbar} className="editor-toolbar" role="toolbar" aria-label="正文工具">

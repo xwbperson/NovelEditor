@@ -8,7 +8,14 @@ import { Fragment, Slice, type Node, type Schema } from '@tiptap/pm/model';
 import { countWritingCharacters, findStringMatchIndexes } from '../../../../shared/utils/tiptap';
 
 type Range = { from: number; to: number };
-type Options = { annotations?: Mark[]; query: string; caseSensitive: boolean; index: number; spaces: boolean };
+type Options = {
+  preview?: Range;
+  annotations?: Mark[];
+  query: string;
+  caseSensitive: boolean;
+  index: number;
+  spaces: boolean;
+};
 type State = Options & { matches: Range[]; decorations: DecorationSet };
 const key = new PluginKey<State>('manuscript');
 
@@ -72,6 +79,8 @@ function render(doc: Node, options: Options, unchangedMatches?: Range[]): State 
     .map(({ from, to }, i) =>
       Decoration.inline(from, to, { class: i + windowStart === index ? 'find-hit find-active' : 'find-hit' })
     );
+  if (options.preview)
+    decorations.push(Decoration.inline(options.preview.from, options.preview.to, { class: 'idea-origin' }));
   if (spaces)
     doc.descendants((node, pos) => {
       if (node.isTextblock && !node.content.size) {
@@ -95,6 +104,7 @@ function render(doc: Node, options: Options, unchangedMatches?: Range[]): State 
     );
   }
   return {
+    preview: options.preview,
     annotations: options.annotations,
     query,
     caseSensitive,
@@ -116,8 +126,9 @@ export const Manuscript = Extension.create({
           apply(tr, old) {
             const patch = tr.getMeta(key) as Partial<Options> | undefined;
             if (!patch && !tr.docChanged) return old;
-            if (!patch && !old.query && !old.spaces && !old.annotations?.length) return old;
+            if (!patch && !old.query && !old.preview && !old.spaces && !old.annotations?.length) return old;
             const options = { ...old, ...patch };
+            if (tr.docChanged) options.preview = undefined;
             if (tr.docChanged && old.annotations) options.annotations = mapAnnotations(tr, old.annotations);
             const reuse =
               !tr.docChanged && options.query === old.query && options.caseSensitive === old.caseSensitive;

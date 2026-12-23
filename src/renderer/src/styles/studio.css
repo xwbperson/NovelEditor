@@ -353,7 +353,7 @@
   overflow: clip;
 }
 .chapter-editor-shell.typewriter .chapter-editor-content {
-  padding-block: calc(50cqh - 1em);
+  padding-block: calc(var(--line-position) - 1em) calc(100cqh - var(--line-position) - 1em);
 }
 .editor-pane {
   overflow: clip;
@@ -737,3 +737,28 @@
 .status-bar .backup-info {margin-left:auto}
 .status-bar .backup-info:not(.status-failed){color:var(--status-text)}
 @media(max-width:1050px){.status-bar>span:nth-child(6){display:none}}
+
+.highlight-paragraph .chapter-editor-content:focus .writing-line {
+  background: color-mix(in srgb, var(--paper-accent,var(--accent)) 7%, transparent);
+  border-radius: 4px;
+}
+.focus-mode .editor-toolbar, .focus-mode .focus-pin-button, .focus-mode .focus-theme-button,
+.focus-mode .draft-foot { transition: opacity .18s ease; }
+.focus-mode.focus-quiet:has(.chapter-editor-content:focus) :is(.editor-toolbar,.focus-pin-button,.focus-theme-button,.draft-foot):not(:hover):not(:focus-within) {
+  opacity: 0;
+}
+
+.directory-lookup { display:flex; align-items:center; gap:4px; padding:8px 10px 2px; }
+.directory-lookup .ant-select { flex:1; min-width:0; }
+.directory-lookup .ant-input-prefix { color:var(--muted); }
+.outline-tree .chapter-label[aria-current] { font-weight:600; color:var(--directory-active); }
+.outline-tree .ant-tree-node-content-wrapper.ant-tree-node-selected { box-shadow: inset 3px 0 var(--accent); }
+.current-folded { border:0; border-radius:6px; font-size:11px; color:var(--accent); padding:3px 6px; background:var(--directory-selected); cursor:pointer; }
+.outline-pane .outline-tree .ant-tree-drop-indicator { position:absolute; z-index:4; right:0; height:3px; border-radius:3px; background:var(--accent); pointer-events:none; }
+.outline-pane .outline-tree .ant-tree-drop-indicator::before { content:""; position:absolute; top:-3px; left:0; border:none; width:9px; height:9px; border-radius:50%; background:var(--accent); }
+
+.outline-tree .tree-row:has(.current-folded) .tree-row-label {flex-wrap:wrap;}
+.outline-tree .tree-row:has(.current-folded) .tree-row-text {width:calc(100% - 25px);}
+.outline-tree .tree-row:has(.current-folded) .tree-row-actions {top:0;}
+.outline-tree .tree-row:has(.current-folded) {position:relative; padding-bottom:4px;}
+.current-folded {margin-left:20px; line-height:18px;}

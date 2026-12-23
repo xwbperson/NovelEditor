@@ -21,6 +21,8 @@ export type EditorFormat = {
   width: number;
   paper: string;
   typewriter: boolean;
+  lineHeightPercent: number;
+  paragraphHighlight: boolean;
   quotes: boolean;
   brackets: boolean;
   books: boolean;
@@ -37,6 +39,7 @@ const ranges = [
   ['size', '字号', 14, 30, 1, 'px'],
   ['leading', '行高', 1.3, 2.6, 0.05, ''],
   ['gap', '段距', 0, 2, 0.05, 'em'],
+  ['lineHeightPercent', '行位', 25, 75, 5, '%'],
   ['width', '栏宽', 480, 1100, 20, 'px']
 ] as const;
 
@@ -45,6 +48,8 @@ export function readFormat(): EditorFormat {
     ...presets.舒展,
     paper: '',
     typewriter: false,
+    lineHeightPercent: 50,
+    paragraphHighlight: true,
     quotes: false,
     brackets: false,
     books: false,
@@ -58,6 +63,7 @@ export function readFormat(): EditorFormat {
     for (const [key, , min, max] of ranges) {
       if (Number.isFinite(raw[key])) format[key] = Math.max(min, Math.min(max, raw[key]));
     }
+    format.paragraphHighlight = raw.paragraphHighlight !== false;
     if (themes.some((t) => t.id === raw.paper)) format.paper = raw.paper;
     for (const key of ['typewriter', 'quotes', 'brackets', 'books', 'firstLineIndent', 'spaces', 'plain'] as const)
       format[key] = raw[key] === true;
@@ -98,6 +104,7 @@ export function useFormat(editor: Editor | null) {
     '--paper-annotation': paper?.components.editor.annotation,
     '--paper-active-text': paper?.components.editor.activeText,
     '--paper-accent': paper?.components.editor.selection,
+    '--line-position': format.lineHeightPercent + 'cqh',
     '--draft-font': fonts[format.font],
     '--draft-size': format.size + 'px',
     '--draft-leading': format.leading,
@@ -135,23 +142,25 @@ export function FormatPanel({
             value={format.font}
             onChange={(font) => change({ font: font as EditorFormat['font'] })}
           />
-          {ranges.map(([key, label, min, max, step, unit]) => (
-            <label key={key}>
-              {label}
-              <Slider
-                ariaLabelForHandle={label}
-                min={min}
-                max={max}
-                step={step}
-                value={format[key]}
-                onChange={(number) => change({ [key]: number })}
-              />
-              <output>
-                {format[key]}
-                {unit}
-              </output>
-            </label>
-          ))}
+          {ranges
+            .filter(([key]) => key !== 'lineHeightPercent' || format.typewriter)
+            .map(([key, label, min, max, step, unit]) => (
+              <label key={key}>
+                {label}
+                <Slider
+                  ariaLabelForHandle={key === 'lineHeightPercent' ? '打字机光标高度' : label}
+                  min={min}
+                  max={max}
+                  step={step}
+                  value={format[key]}
+                  onChange={(number) => change({ [key]: number })}
+                />
+                <output>
+                  {format[key]}
+                  {unit}
+                </output>
+              </label>
+            ))}
           <Select
             aria-label="正文纸色"
             value={format.paper}
@@ -167,6 +176,7 @@ export function FormatPanel({
                 ['firstLineIndent', '首行缩进两字'],
                 ['spaces', '标出空格与空段'],
                 ['plain', '默认粘贴为纯文本'],
+                ['paragraphHighlight', '突出当前段落'],
                 ['typewriter', '打字机模式'],
                 ['quotes', '自动补全中文引号'],
                 ['brackets', '自动补全括号'],
@@ -232,7 +242,19 @@ export function useCursor(editor: Editor | null, book?: string, chapter?: string
             : Selection.near(h)
         )
       );
+      // Restore after flex layout settles, unless the author has already moved or scrolled.
       element.scrollTop = saved[3];
+      const restored = element.scrollTop;
+      const selection = editor.state.selection;
+      requestAnimationFrame(() => {
+        if (
+          !editor.isDestroyed &&
+          element.isConnected &&
+          editor.state.selection.eq(selection) &&
+          element.scrollTop === restored
+        )
+          element.scrollTop = saved[3];
+      });
     }
     if (
       !document.querySelector('.ant-modal-wrap:not([style*="display: none"])') &&
@@ -242,6 +264,7 @@ export function useCursor(editor: Editor | null, book?: string, chapter?: string
     let timer: number | undefined;
     const persist = () => {
       window.clearTimeout(timer);
+      if (!element.isConnected || !element.clientHeight) return;
       const rest = positions().filter((p) => p[0] !== book || p[1] !== chapter);
       const entry: Cursor = [
         book,
