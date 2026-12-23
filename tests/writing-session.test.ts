@@ -1,10 +1,25 @@
 import { describe, expect, it, vi } from 'vitest';
-import { SaveQueue } from '../src/renderer/src/features/writing/saveQueue';
+import { SaveQueue, saveAfterBody } from '../src/renderer/src/features/writing/saveQueue';
 import { moveChapterToLocation, type DirectoryDraftVolume } from '../src/renderer/src/features/writing/directory';
 import { themes, resolveTheme } from '../src/renderer/src/theme/catalog';
 import { defineTheme } from '../src/renderer/src/theme/palette';
 
 describe('chapter saves', () => {
+  it('keeps annotations pending on body failure and skips superseded positions', async () => {
+    const body = vi.fn().mockRejectedValueOnce(new Error('disk')).mockResolvedValue(undefined);
+    const commit = vi.fn().mockResolvedValue(undefined);
+    const queue = new SaveQueue<number>(rev => saveAfterBody(body, () => rev === 2, () => commit(rev)));
+    queue.stage(1);
+    await expect(queue.flush()).rejects.toThrow('disk');
+    expect(commit).not.toHaveBeenCalled();
+    await queue.flush();
+    expect(commit).not.toHaveBeenCalled();
+    queue.stage(2);
+    await queue.flush();
+    expect(commit).toHaveBeenCalledWith(2);
+    expect(body).toHaveBeenCalledTimes(3);
+  });
+
   it('waits for the current write before switching and coalesces newer input', async () => {
     const writes: string[] = [];
     let resume!: () => void;

@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import { getProjectDbPath } from '../app/paths';
 import type { SearchInput } from '../../shared/types/api';
 import { SEARCH_PAGE_SIZE, type SearchResult, type SearchResultType } from '../../shared/types/domain';
 import { assertNonEmptyString } from '../../shared/validators/inputs';
@@ -18,25 +20,48 @@ const SEARCH_TYPES = new Set<SearchResultType>([
   'foreshadowing'
 ]);
 
+type Summary = { chapter: SearchResult; start: number; hits: number };
+type Snapshot = {
+  key: string;
+  stamp: string;
+  expires: number;
+  chapters: Summary[];
+  others: SearchResult[];
+  chapterTotal: number;
+  bodyHits: number;
+};
+
+// No persistent SQLite handle. A live WAL may contain newer edits than the main file.
+function stamp(directory: string) {
+  const file = getProjectDbPath(directory);
+  if (fs.existsSync(file + '-wal')) return;
+  const stat = fs.statSync(file, { bigint: true });
+  return [stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(':');
+}
+
 export class SearchService {
+  private snapshot?: Snapshot;
   constructor(private readonly projectService: ProjectService) {}
 
   page(input: SearchInput & { page: number }) {
     if (!Number.isSafeInteger(input.page) || input.page < 1) throw new Error('页码无效');
     const start = (input.page - 1) * SEARCH_PAGE_SIZE;
+    const end = start + SEARCH_PAGE_SIZE;
     const items: SearchResult[] = [];
-    let total = 0,
-      bodyHits = 0;
     const query = typeof input.query === 'string' ? input.query.trim() : '';
-    if (!query) return { items, total, bodyHits };
+    if (!query) return { items, total: 0, bodyHits: 0 };
+    const directory = this.projectService.getProjectPathOrThrow(
+      assertNonEmptyString(input.projectId, 'Project id')
+    );
+    const key = JSON.stringify([directory, input.projectId, input.scope, query]);
     const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu');
-    const others = this.collect(input, (chapter, content) => {
+    const scan = (chapter: SearchResult, content: string, base: number, countAll: boolean) => {
       let occurrence = 0,
         paragraph = 1,
         previous = 0;
       for (const match of content.matchAll(pattern)) {
         const at = match.index!;
-        if (total >= start && items.length < SEARCH_PAGE_SIZE) {
+        if (base + occurrence >= start && base + occurrence < end) {
           for (let j = previous; j < at; j++) if (content[j] === '\n') paragraph++;
           previous = at;
           items.push({
@@ -48,18 +73,54 @@ export class SearchService {
           });
         }
         occurrence++;
-        total++;
+        if (!countAll && base + occurrence >= end) break;
       }
-      bodyHits += occurrence;
-      if (!occurrence) {
-        if (total >= start && items.length < SEARCH_PAGE_SIZE)
-          items.push({ ...chapter, subtitle: '章节标题', snippet: chapter.title });
-        total++;
-      }
-    });
-    const offset = Math.max(0, start - total);
-    items.push(...others.slice(offset, offset + SEARCH_PAGE_SIZE - items.length));
-    return { items, total: total + others.length, bodyHits };
+      if (!occurrence && base >= start && base < end)
+        items.push({ ...chapter, subtitle: '章节标题', snippet: chapter.title });
+      return occurrence;
+    };
+
+    let cached = this.snapshot;
+    if (cached && cached.key === key && cached.expires > Date.now() && cached.stamp === stamp(directory)) {
+      // Only fetch the text of chapters intersecting this page. Never retain the manuscript.
+      const selected = cached.chapters.filter((c) => c.start < end && c.start + Math.max(1, c.hits) > start);
+      if (selected.length)
+        withProjectDatabase(directory, (db) => {
+          const text = db.prepare('SELECT content_text FROM chapters WHERE id=? AND project_id=?').pluck();
+          for (const { chapter, start: base, hits } of selected) {
+            const content = hits ? (text.get(chapter.chapterId, input.projectId) as string) : '';
+            scan(chapter, content, base, false);
+          }
+        });
+    } else {
+      this.snapshot = undefined;
+      const chapters: Summary[] = [];
+      let chapterTotal = 0,
+        bodyHits = 0,
+        budget = 2_000_000 - key.length;
+      const others = this.collect(input, (chapter, content) => {
+        const hits = scan(chapter, content, chapterTotal, true);
+        budget -= 200 + chapter.title.length + chapter.id.length;
+        if (budget > 0) chapters.push({ chapter, start: chapterTotal, hits });
+        chapterTotal += Math.max(1, hits);
+        bodyHits += hits;
+      });
+      for (const row of others) budget -= 200 + row.title.length + row.snippet.length + row.subtitle.length;
+      const version = stamp(directory);
+      cached = {
+        key,
+        stamp: version ?? '',
+        expires: Date.now() + 60000,
+        chapters,
+        others,
+        chapterTotal,
+        bodyHits
+      };
+      if (version && budget > 0) this.snapshot = cached;
+    }
+    const offset = Math.max(0, start - cached.chapterTotal);
+    items.push(...cached.others.slice(offset, offset + SEARCH_PAGE_SIZE - items.length));
+    return { items, total: cached.chapterTotal + cached.others.length, bodyHits: cached.bodyHits };
   }
 
   query(input: SearchInput): SearchResult[] {

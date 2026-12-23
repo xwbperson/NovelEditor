@@ -1,5 +1,5 @@
 import { usePlot } from '../features/plot/context';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { App, Empty, Input, List, Pagination, Select, Space, Tag, Typography } from 'antd';
 import { SearchOutlined } from '@ant-design/icons';
 import { SEARCH_PAGE_SIZE, type SearchResult, type SearchResultType } from '@shared/types/domain';
@@ -102,6 +102,7 @@ export function SearchPage({
     memory.target = undefined;
   };
   const trimmedQuery = query.trim();
+  const lastQuery = useRef<string>();
 
   useEffect(() => {
     setResults([]);
@@ -113,7 +114,9 @@ export function SearchPage({
 
     let active = true;
     setLoading(true);
+    const delay = lastQuery.current === trimmedQuery ? 0 : 250;
     const timer = setTimeout(() => {
+      lastQuery.current = trimmedQuery;
       void window.novelWorkshop.search
         .page({ projectId, query: trimmedQuery, scope, page })
         .then((result) => {
@@ -143,7 +146,7 @@ export function SearchPage({
             setLoading(false);
           }
         });
-    }, 250);
+    }, delay);
 
     return () => {
       active = false;

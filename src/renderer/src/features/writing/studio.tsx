@@ -10,6 +10,7 @@ export function useStudioController(projectId: string | undefined, view: string,
   const [state, set] = useState<Studio>({ plans: {}, tasks: [] });
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
+  const flushPlan = useRef<() => Promise<void>>();
   const editor = useRef<Editor | null>(null);
   const [tabs, setTabs] = useState<string[]>([]);
   const [panel, setPanel] = useState(0);
@@ -48,7 +49,7 @@ export function useStudioController(projectId: string | undefined, view: string,
       ),
     [volumes]
   );
-  return { state, ready, error, tabs, setTabs, run, refresh, editor, panel, setPanel, chapters, volumes };
+  return { flushPlan, state, ready, error, tabs, setTabs, run, refresh, editor, panel, setPanel, chapters, volumes };
 }
 export const StudioContext = createContext<ReturnType<typeof useStudioController> | null>(null);
 export function useStudio() {

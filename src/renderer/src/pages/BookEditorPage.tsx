@@ -230,7 +230,15 @@ export function BookEditorPage(): JSX.Element {
   const startWorkbenchResize = resizeHandler(workbenchLayout, setWorkbenchLayout);
   const { registry, flushSections } = useSaveScope();
   const { handleDirty, saveNow: saveBody } = useChapterSave(activeProject?.id, currentChapter?.id, () => {
-    void triggerAutoBackup('dailyFirstSave');
+    // Never await this inside the body queue. The plan may itself be waiting for that queue.
+    const pending = studio.flushPlan.current?.() ?? Promise.resolve();
+    void pending.then(
+      () => triggerAutoBackup('dailyFirstSave'),
+      () => {
+        failedReason.current = 'dailyFirstSave';
+        setBackupError('本章计划未保存，请先保存后重试自动备份');
+      }
+    );
   });
   const saveNow = useCallback(async () => {
     await saveBody();
@@ -807,6 +815,7 @@ export function BookEditorPage(): JSX.Element {
           />
           {activeProject && currentChapter ? (
             <RightContextPanel
+              flushBody={saveBody}
               ideaRevision={ideaRevision}
               onInsertIdea={(content) => editorRef.current?.insertIdea(content)}
               key={currentChapter.id + editorRevision}

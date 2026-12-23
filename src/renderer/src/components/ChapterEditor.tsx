@@ -34,11 +34,11 @@ import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Underline from '@tiptap/extension-underline';
 import type { ChapterDetail } from '@shared/types/domain';
-import { countTiptapWords, countWritingCharacters, EMPTY_TIPTAP_DOC } from '@shared/utils/tiptap';
+import { countWritingCharacters, EMPTY_TIPTAP_DOC } from '@shared/utils/tiptap';
 import type { FindValues } from './TextReplaceModal';
 import { FormatPanel, useCursor, useFormat } from '../features/writing/editorPreferences';
 import { FindBar, type FindSession } from '../features/writing/FindBar';
-import { Manuscript, plainSlice, showMatches } from '../features/writing/manuscript';
+import { countDocument, Manuscript, plainSlice, showMatches } from '../features/writing/manuscript';
 
 export type ChapterEditorHandle = {
   focus: () => void;
@@ -104,6 +104,32 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
           role: 'textbox',
           'aria-multiline': 'true'
         },
+        handleKeyDown(view, event) {
+          // Chromium may deliver deletion before the last Shift+Arrow selectionchange.
+          if (view.composing || event.isComposing || !['Backspace', 'Delete'].includes(event.key)) return false;
+          const native = view.dom.ownerDocument.getSelection();
+          const { selection, doc, tr } = view.state;
+          if (
+            !(selection instanceof TextSelection) ||
+            !native?.anchorNode ||
+            !native.focusNode ||
+            !view.dom.contains(native.anchorNode) ||
+            !view.dom.contains(native.focusNode)
+          )
+            return false;
+          const anchor = view.posAtDOM(native.anchorNode, native.anchorOffset);
+          const head = view.posAtDOM(native.focusNode, native.focusOffset);
+          if (anchor === selection.anchor && head === selection.head) return false;
+          if (
+            anchor >= 0 &&
+            head >= 0 &&
+            doc.resolve(anchor).parent.inlineContent &&
+            doc.resolve(head).parent.inlineContent
+          ) {
+            view.dispatch(tr.setSelection(TextSelection.create(doc, anchor, head)));
+          }
+          return false;
+        },
         handleTextInput: (view, from, to, text) =>
           prefs.current ? pairInput(view, from, to, text, prefs.current) : false,
         handleDOMEvents: {
@@ -141,7 +167,7 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
         }
         const json = active.getJSON();
         const now = performance.now();
-        onDirty(json, countTiptapWords(json), measureEdit(transaction, last.current, now));
+        onDirty(json, countDocument(active.state.doc), measureEdit(transaction, last.current, now));
         last.current = now;
         if (active.isFocused && !active.view.composing) centerLine(active.view);
       }

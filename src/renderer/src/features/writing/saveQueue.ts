@@ -23,3 +23,13 @@ export class SaveQueue<T> {
     }
   }
 }
+
+// The section queue owns retries. An intervening edit has already queued its own revision.
+export async function saveAfterBody(
+  flushBody: () => Promise<void>,
+  isLatest: () => boolean,
+  commit: () => Promise<void>
+) {
+  await flushBody();
+  if (isLatest()) await commit();
+}

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { migrateProjectDb } from '../src/main/db/migrate';
 import { SearchService } from '../src/main/services/SearchService';
 
@@ -94,10 +94,33 @@ describe.runIf(Boolean(process.versions.electron))('SearchService extended modul
     expect(last.items).toHaveLength(10);
     expect(last.items.at(-1)).toMatchObject({chapterId:'more-124',occurrence:1});
     expect(last.items[0]?.subtitle).toContain('第 2 段');
+    const collect = vi.spyOn(service as unknown as { collect: () => unknown }, 'collect');
+    const mid = service.page({...input,page:5});
+    expect(mid.items[0]).toMatchObject({chapterId:'more-060',occurrence:0});
+    expect(collect).not.toHaveBeenCalled();
+    const writer = new Database(path.join(projectPath, 'project.db'));
+    try {
+      writer.prepare("UPDATE chapters SET content_text = '新稿' WHERE id = 'more-060'").run();
+    } finally { writer.close(); }
+    expect(service.page({...input,page:5})).toMatchObject({total:248,items:expect.arrayContaining([expect.objectContaining({chapterId:'more-061'})])});
+    expect(collect).toHaveBeenCalledTimes(1);
     expect(service.page({...input,query:'%_!',page:1}).total).toBe(1);
     expect(service.page({...input,query:'.*',page:1}).total).toBe(0);
-    expect(service.query(input)).toHaveLength(125);
+    expect(service.query(input)).toHaveLength(124);
     expect(()=>service.page({...input,page:0})).toThrow('页码');
+  });
+
+  it('invalidates cached metadata when a live WAL contains a newer book profile', () => {
+    const request = { projectId, query: '群像', scope: 'profile' as const, page: 1 };
+    expect(service.page(request).total).toBe(1);
+    const writer = new Database(path.join(projectPath, 'project.db'));
+    try {
+      writer.pragma('journal_mode = WAL');
+      writer.prepare("UPDATE projects SET tags_json = '[]', synopsis = '' WHERE id = ?").run(projectId);
+      expect(service.page(request).total).toBe(0);
+    } finally {
+      writer.close();
+    }
   });
 
   it('returns matching results from multiple new modules in all scope', () => {

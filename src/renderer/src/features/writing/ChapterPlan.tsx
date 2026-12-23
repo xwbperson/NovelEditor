@@ -1,25 +1,29 @@
+import { saveAfterBody } from './saveQueue';
 import { useRestoreDraft } from '../recovery/useFormJournal';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { App, Button, Input, InputNumber, Select, Tag, Dropdown, Popconfirm } from 'antd';
 import { TextSelection } from '@tiptap/pm/state';
 
 import { emptyPlan, phases, flags, type Mark, type Plan } from '@shared/types/studio';
 import { captureIdea } from '../creation/ideaSource';
-import { locateMark } from './annotations';
+import { locateMark, rememberContext } from './annotations';
 import { manuscriptState, showMatches } from './manuscript';
 import { useSectionSave } from './useSectionSave';
 import { useStudio } from './studio';
 import { TaskEditor } from '../creation/Tasks';
 
-export function ChapterPlan({ chapterId }: { chapterId: string }) {
+type FlushBody = () => Promise<void>;
+export function ChapterPlan({ chapterId, flushBody }: { chapterId: string; flushBody: FlushBody }) {
   const { ready, state, error, refresh } = useStudio();
   if (error) return <Button onClick={refresh}>重新读取计划</Button>;
   if (!ready) return <span>正在读取章节计划…</span>;
-  return <PlanForm key={chapterId} id={chapterId} initial={state.plans[chapterId] ?? emptyPlan} />;
+  return (
+    <PlanForm flushBody={flushBody} key={chapterId} id={chapterId} initial={state.plans[chapterId] ?? emptyPlan} />
+  );
 }
 
-function PlanForm({ id, initial }: { id: string; initial: Plan }) {
-  const { editor, run, state, chapters } = useStudio();
+function PlanForm({ id, initial, flushBody }: { id: string; initial: Plan; flushBody: FlushBody }) {
+  const { editor, run, state, chapters, flushPlan } = useStudio();
   const { message } = App.useApp();
   const [plan, set] = useState(initial);
 
@@ -27,10 +31,19 @@ function PlanForm({ id, initial }: { id: string; initial: Plan }) {
   const memo = plan.memo ?? '';
   const [task, setTask] = useState<string>();
 
-  const save = useSectionSave(id, '本章计划', async () => {
-    const result = await run({ op: 'plan', chapter: id, value: { ...plan, revision: revision.current } });
-    revision.current = result.plans[id]!.revision;
-  });
+  const save = useSectionSave(id, '本章计划', (latest) =>
+    saveAfterBody(flushBody, latest, async () => {
+      const result = await run({ op: 'plan', chapter: id, value: { ...plan, revision: revision.current } });
+      revision.current = result.plans[id]!.revision;
+    })
+  );
+  useLayoutEffect(() => {
+    flushPlan.current = save.flush;
+    return () => {
+      if (flushPlan.current === save.flush) flushPlan.current = undefined;
+    };
+  }, [flushPlan, save.flush]);
+
   useEffect(() => {
     const ed = editor.current;
     if (!ed || ed.isDestroyed) return;
@@ -39,13 +52,13 @@ function PlanForm({ id, initial }: { id: string; initial: Plan }) {
       const mapped = manuscriptState(ed).annotations;
       if (!mapped || mapped === plan.marks) return;
       set((old) => ({ ...old, marks: mapped }));
-      save.stage();
+      save.stage({ ...plan, marks: mapped });
     };
     ed.on('update', track);
     return () => {
       ed.off('update', track);
     };
-  }, [editor, plan.marks, save.stage]);
+  }, [editor, plan, save.stage]);
   const patch = (delta: Partial<Plan>) => {
     set((old) => ({ ...old, ...delta }));
     save.stage({ ...plan, ...delta });
@@ -64,13 +77,13 @@ function PlanForm({ id, initial }: { id: string; initial: Plan }) {
       message.info('请先将光标放在有文字的段落里');
       return;
     }
-    const entry: Mark = {
+    const entry = rememberContext(ed.state.doc, {
       kind,
       id: old?.id ?? crypto.randomUUID(),
       text: old?.text ?? memo.trim(),
       anchor: source,
       context: ed.state.selection.$from.parent.textContent
-    };
+    });
     if (locateMark(ed.state.doc, entry) === undefined) {
       entry.detached = true;
       message.info('当前段落存在重复，已保留摘录。请在原文可以唯一识别后重新定位。');

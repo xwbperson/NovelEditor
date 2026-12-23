@@ -25,6 +25,7 @@ import { chapterDistance } from '@shared/utils/foreshadowing';
 import { chapterDisplayTitle, volumeDisplayTitle } from '@shared/utils/numbering';
 
 type RightContextPanelProps = {
+  flushBody: () => Promise<void>;
   ideaRevision: number;
   onInsertIdea: (content: string) => void;
   projectId: string;
@@ -118,6 +119,7 @@ function sameIdSet(left: string[], right: string[]): boolean {
 }
 
 export function RightContextPanel({
+  flushBody,
   ideaRevision,
   onInsertIdea,
   projectId,
@@ -458,7 +460,7 @@ export function RightContextPanel({
             <ChapterPlot id={chapterId} />
           </div>
           <div className="panel-items" hidden={panel !== 0}>
-            <ChapterPlan chapterId={chapterId} />
+            <ChapterPlan chapterId={chapterId} flushBody={flushBody} />
             {context?.outlineNodes.map((node) => (
               <details className="plot-outline-brief" key={node.id}>
                 <summary>

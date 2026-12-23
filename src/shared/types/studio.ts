@@ -11,7 +11,8 @@ export type Mark = {
   anchor: IdeaSource;
   context: string;
   detached?: boolean;
-  originalQuote?:string;
+  originalQuote?: string;
+  nearby?: { before: string; after: string; inline: number };
 };
 export type Plan = {
   memo?: string;

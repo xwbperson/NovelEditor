@@ -5,23 +5,46 @@ import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { closeHistory } from '@tiptap/pm/history';
 import { Fragment, Slice, type Node, type Schema } from '@tiptap/pm/model';
-import { findStringMatchIndexes } from '../../../../shared/utils/tiptap';
+import { countWritingCharacters, findStringMatchIndexes } from '../../../../shared/utils/tiptap';
 
 type Range = { from: number; to: number };
 type Options = { annotations?: Mark[]; query: string; caseSensitive: boolean; index: number; spaces: boolean };
 type State = Options & { matches: Range[]; decorations: DecorationSet };
 const key = new PluginKey<State>('manuscript');
 
+// ProseMirror keeps unchanged subtrees by identity. Never retain an old document here.
+const counts = new WeakMap<Node, number>();
+export function countDocument(node: Node): number {
+  const known = counts.get(node);
+  if (known !== undefined) return known;
+  let count = 0;
+  if (node.isTextblock) count = countWritingCharacters(node.textContent);
+  else
+    node.forEach((child) => {
+      count += countDocument(child);
+    });
+  counts.set(node, count);
+  return count;
+}
+const blockHits = new WeakMap<Node, { query: string; caseSensitive: boolean; offsets: number[] }>();
 export function chapterMatches(doc: Node, query: string, caseSensitive: boolean): Range[] {
   const matches: Range[] = [];
   if (!query) return matches;
   doc.descendants((block, pos) => {
     if (!block.isTextblock) return;
+    const known = blockHits.get(block);
+    if (known && known.query === query && known.caseSensitive === caseSensitive) {
+      for (const offset of known.offsets)
+        matches.push({ from: pos + 1 + offset, to: pos + 1 + offset + query.length });
+      return false;
+    }
+    const offsets: number[] = [];
     let text = '';
     let start = pos + 1;
     const flush = () => {
       if (!text) return;
       for (const index of findStringMatchIndexes(text, query, caseSensitive)) {
+        offsets.push(start + index - pos - 1);
         matches.push({ from: start + index, to: start + index + query.length });
       }
       text = '';
@@ -32,6 +55,7 @@ export function chapterMatches(doc: Node, query: string, caseSensitive: boolean)
       text += child.text;
     });
     flush();
+    if (offsets.length <= 500 && query.length <= 256) blockHits.set(block, { query, caseSensitive, offsets });
     return false;
   });
   return matches;
