@@ -85,16 +85,13 @@
 }
 .book-workbench .ant-empty {
   margin: auto;
-  padding: 26px 8px;
+  padding: clamp(12px, 3vh, 26px) 8px;
 }
 .book-workbench .module-detail-pane,
 .book-workbench .module-list-pane,
 .book-workbench .module-list-item,
 .task-board {
   scrollbar-width: thin;
-}
-.ant-modal .ant-modal-content {
-  border-radius: 12px;
 }
 .ant-modal .ant-modal-body {
   max-height: calc(100dvh - 225px);
@@ -656,7 +653,7 @@
   .outline-pane .pane-header .ant-space {
     flex-wrap: wrap;
   }
-  .status-bar > span:last-child {
+  .status-bar > span:last-of-type {
     display: none;
   }
 }
@@ -672,9 +669,6 @@
   }
   .ant-popover .draft-format {
     max-height: calc(100dvh - 215px);
-  }
-  .ant-modal .ant-modal-content {
-    padding: 15px;
   }
 }
 
@@ -762,3 +756,10 @@
 .outline-tree .tree-row:has(.current-folded) .tree-row-actions {top:0;}
 .outline-tree .tree-row:has(.current-folded) {position:relative; padding-bottom:4px;}
 .current-folded {margin-left:20px; line-height:18px;}
+
+@media (max-width: 900px) {
+  .book-workbench .outline-pane .pane-resize-handle {right:0; width:6px;}
+  .book-workbench .status-bar {padding-inline:10px;gap:8px;}
+  .directory-collapsed .editor-titlebar {padding-left:88px;}
+  .book-workbench .module-header {min-height:52px;}
+}

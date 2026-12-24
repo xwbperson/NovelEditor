@@ -168,6 +168,7 @@ export function registerIpcHandlers(): IpcRuntime {
     const project = await projectImportService.importProject(result.filePaths[0]);
     return { imported: true as const, project };
   });
+  handle('autoBackup:history', id => autoBackupService.history(id as string));
   handle('autoBackup:latest',id=>autoBackupService.latest(id as string));
   handle('autoBackup:run', (input) => {
     const value = input as { projectId: string; reason: 'dailyFirstSave' | 'close' | 'interval' };

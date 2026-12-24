@@ -429,10 +429,6 @@
   gap: 12px;
 }
 
-.timeline-detail-title-row h4.ant-typography {
-  margin: 0 0 4px;
-}
-
 .timeline-save-status {
   flex: 0 0 auto;
   padding-top: 4px;

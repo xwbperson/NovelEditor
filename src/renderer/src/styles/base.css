@@ -34,7 +34,7 @@ textarea {
   left: 50%;
   width: min(680px, calc(100vw - 28px));
   transform: translateX(-50%);
-  box-shadow: 0 12px 30px rgba(31, 42, 46, 0.16);
+  box-shadow: var(--nw-shadow);
 }
 
 .centered-screen {
@@ -93,7 +93,8 @@ body {
 .ant-modal-content {
   color: var(--nw-text);
   background: var(--dialog-background);
-  border: 1px solid var(--nw-border);
+  border: 1px solid var(--nw-border-soft);
+  box-shadow: var(--nw-shadow);
 }
 
 .ant-modal-header {
@@ -149,7 +150,43 @@ body {
   background: color-mix(in srgb, var(--button-primary) 88%, var(--ink));
   color: var(--button-text);
 }
-.ant-input-affix-wrapper .ant-input { background: transparent !important; }
+.ant-input-affix-wrapper .ant-input { background: transparent !important; box-shadow: none !important; }
+.ant-input:not(:disabled):not(.ant-input-borderless):hover,
+.ant-input-affix-wrapper:not(.ant-input-affix-wrapper-disabled):hover,
+.ant-select:not(.ant-select-disabled):hover .ant-select-selector {
+  border-color: color-mix(in srgb, var(--field-focus) 55%, var(--nw-border)) !important;
+}
+.ant-input::placeholder, .ant-select .ant-select-selection-placeholder { color:var(--nw-placeholder); }
+.ant-input:is(:disabled,[disabled]), .ant-select-disabled .ant-select-selector,
+.ant-input-number-disabled, .ant-input-affix-wrapper-disabled {
+  color:var(--nw-disabled);
+  background:var(--nw-card-bg-soft) !important;
+  cursor:not-allowed;
+}
+.ant-btn:disabled, .ant-btn.ant-btn-disabled {color:var(--nw-disabled); box-shadow:none; cursor:not-allowed;}
+.ant-btn.ant-btn-text:not(:disabled):not(.ant-btn-dangerous):hover {background:var(--nw-hover-bg); color:var(--accent);}
+.ant-btn[aria-pressed="true"]:not(:disabled), .ant-btn.ant-btn-text[aria-pressed="true"]:not(:disabled):hover {
+  background:var(--nw-selected-bg); color:var(--accent); font-weight:600;
+}
+.ant-modal .ant-modal-content { border-radius:var(--nw-dialog-radius); box-shadow:var(--nw-shadow); }
+.ant-modal .ant-modal-title { padding-right:28px; line-height:1.55; }
+.ant-modal .ant-modal-footer { margin-top:16px; }
+.ant-modal .ant-modal-body { overscroll-behavior:contain; }
+.ant-empty .ant-empty-description {font-size:14px; line-height:1.6; overflow-wrap:anywhere;}
+.ant-empty .ant-empty-footer {margin-top:12px;}
+.ant-empty .ant-empty-image {height:clamp(42px,9vh,76px); margin-bottom:10px;}
+.ant-empty.ant-empty-normal .ant-empty-image {height:40px;}
+.ant-form .ant-form-item {min-width:0;}
+.ant-form-item .ant-form-item-label > label {color:var(--nw-text-2); font-weight:500;}
+.ant-tooltip {max-width:min(360px,85vw);}
+@media (max-height: 620px), (max-width: 920px) {
+  .ant-modal .ant-modal-content {padding:14px 16px;}
+  .ant-modal .ant-modal-footer {margin-top:12px;display:flex;justify-content:flex-end;flex-wrap:wrap;row-gap:6px;}
+  .ant-modal .ant-form-item {margin-bottom:12px;}
+  .ant-modal .ant-modal-header {margin-bottom:10px;}
+  .ant-modal .ant-modal-close {top:10px;right:12px;}
+  .ant-empty .ant-empty-image {height:36px;}
+}
 .ant-input-affix-wrapper-focused, .ant-input:focus, .ant-select-focused .ant-select-selector {
   border-color: var(--field-focus) !important;
 }

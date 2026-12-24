@@ -158,6 +158,7 @@ const api: NovelWorkshopApi = {
     captureCurrentWindow: () => invoke<WindowCaptureResult>('app:captureCurrentWindow')
   },
   autoBackup: {
+    history: id => invoke('autoBackup:history', id),
     latest: id=>invoke('autoBackup:latest',id),
     run: (input: RunAutoBackupInput) => invoke<AutoBackupResult>('autoBackup:run', input)
   },

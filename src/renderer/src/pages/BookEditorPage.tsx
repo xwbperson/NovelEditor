@@ -1,5 +1,5 @@
 import { useBackupStatus } from '../features/writing/useBackupStatus';
-import { useSearchFocus } from '../features/writing/useSearchFocus';
+import { SearchReadyContext, useSearchFocus } from '../features/writing/useSearchFocus';
 import { StudioContext, useStudioController } from '../features/writing/studio';
 import { ChapterTabs, ReadingPane } from '../features/writing/ReadingPane';
 import { DirectoryTools } from '../features/writing/DirectoryTools';
@@ -80,7 +80,7 @@ export function BookEditorPage(): JSX.Element {
   const [ideaJump, setIdeaJump] = useState<IdeaSource>();
   const [quick, setQuick] = useState<{ source?: IdeaSource; selected?: string }>();
   const [jump, setJump] = useState<{ id: string; query: string; occurrence?: number }>();
-  const { focusResult, characterQuery } = useSearchFocus(workspaceView);
+  const { focusResult, characterQuery, ready: searchReady } = useSearchFocus(workspaceView);
   const searchMemory = useRef<import('./SearchPage').SearchMemory>({ query: '', scope: 'all' });
   const [savingProjectProfile, setSavingProjectProfile] = useState(false);
   const [directoryEditing, setDirectoryEditing] = useState(false);
@@ -107,7 +107,7 @@ export function BookEditorPage(): JSX.Element {
   const [taskFocus, setTaskFocus] = useState<string>();
   const [compare, setCompare] = useState<string>();
   const [organizing, setOrganizing] = useState(false);
-  const [safety, setSafety] = useState(false);
+  const [safety, setSafety] = useState<false | 'backup' | 'check'>(false);
   const directoryKey = useMemo(
     () => JSON.stringify(volumes.map((v) => [v.id, v.title, v.chapters?.map((c) => [c.id, c.title])])),
     [volumes]
@@ -115,7 +115,18 @@ export function BookEditorPage(): JSX.Element {
   const studio = useStudioController(activeProject?.id, workspaceView, directoryKey);
   const comparing = workspaceView === 'writing' && !!compare && studio.chapters.some((c) => c.id === compare);
   const isFocusMode = focusMode && workspaceView === 'writing';
-  const isDirectoryCollapsed = workspaceView === 'writing' && (workbenchLayout.directoryCollapsed || comparing);
+  const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
+  useEffect(() => {
+    const onResize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  const compact = viewportWidth < 900;
+  const contextHidden =
+    comparing || (compact && directoryEditing) || (workbenchLayout.contextHidden ?? viewportWidth < 1180);
+  const isDirectoryCollapsed =
+    workspaceView === 'writing' &&
+    (workbenchLayout.directoryCollapsed || comparing || (compact && !contextHidden));
 
   const workbench = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -197,7 +208,7 @@ export function BookEditorPage(): JSX.Element {
   const retryBackup = async () => {
     await saveNow();
     if (!failedReason.current || !activeProject) {
-      setSafety(true);
+      setSafety('backup');
       return;
     }
     await triggerAutoBackup(failedReason.current, true);
@@ -214,7 +225,7 @@ export function BookEditorPage(): JSX.Element {
         });
         if (!result.ok) throw new Error(result.error.message);
         if (retry && !result.data.created) {
-          setSafety(true);
+          setSafety('backup');
           return;
         }
         if (result.data.created) {
@@ -269,13 +280,6 @@ export function BookEditorPage(): JSX.Element {
     await flushSections();
     await saveBody();
   }, [saveBody, flushSections]);
-  const [narrow, setNarrow] = useState(() => window.innerWidth < 1180);
-  useEffect(() => {
-    const onResize = () => setNarrow(window.innerWidth < 1180);
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
-  const contextHidden = comparing || (workbenchLayout.contextHidden ?? narrow);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [editorRevision, setEditorRevision] = useState(0);
 
@@ -803,6 +807,7 @@ export function BookEditorPage(): JSX.Element {
                 <Button
                   type="text"
                   aria-label="切换章节资料"
+                  disabled={compact && directoryEditing}
                   icon={contextHidden ? <LeftOutlined /> : <RightOutlined />}
                   onClick={() => {
                     setWorkbenchLayout((layout) => ({ ...layout, contextHidden: !contextHidden }));
@@ -986,7 +991,7 @@ export function BookEditorPage(): JSX.Element {
                     if (view === 'safety') {
                       if (workspaceView === 'profile' && (await bookProfileRef.current?.saveNow()) === false)
                         return;
-                      if (await leaveWritingSafely()) setSafety(true);
+                      if (await leaveWritingSafely()) setSafety('check');
                       return;
                     }
                     if (view === 'profile') setProfileFocus(undefined);
@@ -1030,7 +1035,9 @@ export function BookEditorPage(): JSX.Element {
                 </section>
               }
             >
-              {renderWorkspaceContent()}
+              <SearchReadyContext.Provider value={searchReady}>
+                {renderWorkspaceContent()}
+              </SearchReadyContext.Provider>
             </Suspense>
           </PlotContext.Provider>
         </StudioContext.Provider>
@@ -1041,7 +1048,13 @@ export function BookEditorPage(): JSX.Element {
           <Button
             className="directory-expand-button"
             icon={<RightOutlined />}
-            onClick={() => setWorkbenchLayout((layout) => ({ ...layout, directoryCollapsed: false }))}
+            onClick={() =>
+              setWorkbenchLayout((layout) => ({
+                ...layout,
+                directoryCollapsed: false,
+                ...(compact ? { contextHidden: true } : {})
+              }))
+            }
           >
             目录
           </Button>
@@ -1059,7 +1072,7 @@ export function BookEditorPage(): JSX.Element {
         openSafety={() =>
           void plots.attempt(async () => {
             await saveNow();
-            setSafety(true);
+            setSafety('backup');
           })
         }
         saveState={saveState}
@@ -1094,6 +1107,7 @@ export function BookEditorPage(): JSX.Element {
         <>
           {safety && (
             <RecoveryCenter
+              showBackups={safety === 'backup'}
               books={[activeProject]}
               onClose={async (id) => {
                 setSafety(false);

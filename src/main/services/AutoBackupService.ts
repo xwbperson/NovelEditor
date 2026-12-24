@@ -1,11 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { AutoBackupReason, AutoBackupResult } from '../../shared/types/domain';
+import type { AutoBackupReason, AutoBackupRecord, AutoBackupResult } from '../../shared/types/domain';
 import { assertNonEmptyString } from '../../shared/validators/inputs';
 import { getAutoBackupStatePath, readAppSettings } from '../app/paths';
 import { writeJson } from '../app/jsonFile';
 import { validProjectId } from '../app/workspace';
-import { DomainError } from './errors';
+import { DomainError, toApiError } from './errors';
 import { ProjectExportService } from './ProjectExportService';
 
 type AutoBackupState = {
@@ -23,6 +23,18 @@ export class AutoBackupService {
   private readonly inFlightByProject = new Map<string, Promise<AutoBackupResult>>();
 
   constructor(private readonly projectExportService: ProjectExportService) {}
+
+  history(projectId: string): AutoBackupRecord[] {
+    if (!validProjectId(projectId)) throw new DomainError('INVALID_INPUT', '作品标识无效');
+    try {
+      return readHistory(historyPath()).filter((item) => item.projectId === projectId);
+    } catch {
+      throw new DomainError(
+        'BACKUP_HISTORY_UNAVAILABLE',
+        '无法读取自动备份记录，请检查记录文件。下方备份文件仍可单独查看。'
+      );
+    }
+  }
 
   latest(projectId: string): string | null {
     if (!validProjectId(projectId)) throw new DomainError('INVALID_INPUT', '作品标识无效');
@@ -66,11 +78,51 @@ export class AutoBackupService {
       return existing;
     }
 
-    const backup = this.createBackup(projectId, reason, today).finally(() => {
-      if (this.inFlightByProject.get(projectId) === backup) {
-        this.inFlightByProject.delete(projectId);
-      }
+    const log = historyPath();
+    const started = performance.now();
+    const details = () => ({
+      projectId,
+      reason,
+      finishedAt: new Date().toISOString(),
+      durationMs: Math.round(performance.now() - started)
     });
+    const backup = this.createBackup(projectId, reason, today)
+      .then(
+        (result) => {
+          if (result.filePath) {
+            const filePath = result.filePath;
+            let bytes: number | undefined;
+            try {
+              bytes = fs.statSync(filePath).size;
+            } catch {
+              /* Files may have moved since export. */
+            }
+            appendHistory(log, {
+              ...details(),
+              ok: true,
+              filePath,
+              bytes,
+              deleted: result.deletedOldBackupCount ?? 0
+            });
+          }
+          return result;
+        },
+        (error) => {
+          const code = (error as NodeJS.ErrnoException | null)?.code;
+          const detail =
+            code === 'EEXIST' || code === 'ENOTDIR'
+              ? '备份目录与已有文件冲突，请检查自动备份位置后重试。'
+              : toApiError(error).message;
+          appendHistory(log, { ...details(), ok: false, error: detail.slice(0, 500) || '备份未完成' });
+          if (code === 'EEXIST' || code === 'ENOTDIR') throw new DomainError('BACKUP_PATH_CONFLICT', detail);
+          throw error;
+        }
+      )
+      .finally(() => {
+        if (this.inFlightByProject.get(projectId) === backup) {
+          this.inFlightByProject.delete(projectId);
+        }
+      });
     this.inFlightByProject.set(projectId, backup);
     return backup;
   }
@@ -183,4 +235,40 @@ function formatLocalDate(date: Date): string {
     String(date.getMonth() + 1).padStart(2, '0'),
     String(date.getDate()).padStart(2, '0')
   ].join('-');
+}
+
+// Keep the diagnostic log separate from the daily trigger state and the backup archives.
+function historyPath() {
+  return path.join(path.dirname(getAutoBackupStatePath()), 'auto-backup-history.json');
+}
+
+function readHistory(file: string): AutoBackupRecord[] {
+  if (!fs.existsSync(file)) return [];
+  const entries: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (!Array.isArray(entries)) throw new Error('备份记录格式无效');
+  return entries.filter(
+    (item): item is AutoBackupRecord =>
+      item &&
+      typeof item.projectId === 'string' &&
+      AUTO_BACKUP_REASONS.has(item.reason) &&
+      typeof item.finishedAt === 'string' &&
+      Number.isFinite(Date.parse(item.finishedAt)) &&
+      Number.isFinite(item.durationMs) &&
+      item.durationMs >= 0 &&
+      (item.ok === true
+        ? typeof item.filePath === 'string' &&
+          Number.isSafeInteger(item.deleted) &&
+          (item.bytes === undefined || Number.isFinite(item.bytes))
+        : item.ok === false && typeof item.error === 'string')
+  );
+}
+
+function appendHistory(file: string, record: AutoBackupRecord) {
+  try {
+    let count = 0;
+    const history = readHistory(file).filter((row) => row.projectId !== record.projectId || ++count < 20);
+    writeJson(file, [record, ...history.slice(0, 499)]);
+  } catch {
+    // A failed log write cannot invalidate a finished ZIP or mask the original backup error.
+  }
 }

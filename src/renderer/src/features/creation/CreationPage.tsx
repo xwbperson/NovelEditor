@@ -1,3 +1,4 @@
+import { SearchReady } from '../writing/useSearchFocus';
 import { usePagedList } from '../../components/usePagedList';
 import { IdeaTools } from './IdeaTools';
 import { Tasks, TaskEditor } from './Tasks';
@@ -330,6 +331,7 @@ function IdeaLibrary({
         </aside>
         {current ? (
           <article className="idea-detail" data-result-id={current.id} key={current.id}>
+            <SearchReady type="idea" id={current.id} />
             <div className="idea-actions">
               {current.trashed ? (
                 <Button

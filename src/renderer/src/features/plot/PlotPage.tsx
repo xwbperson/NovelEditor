@@ -1,3 +1,4 @@
+import { SearchReady } from '../writing/useSearchFocus';
 import {useDialogDraft} from '../recovery/useFormJournal';
 import { useContext, useLayoutEffect, useRef, useEffect, useState } from 'react';
 import { App, Alert, Button, Checkbox, Empty, Input, Modal, Select, Tooltip } from 'antd';
@@ -162,6 +163,7 @@ export function PlotPage({ focus }: { focus?: string }) {
         </aside>
         {current ? (
           <article className="plot-detail" data-result-id={current.id} key={current.id}>
+            <SearchReady type="line" id={current.id} />
             <header>
               <div>
                 <small>

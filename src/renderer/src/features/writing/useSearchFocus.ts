@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef } from 'react';
 import type { SearchResult } from '@shared/types/domain';
 import type { WorkspaceView } from '../workbench/layout';
 
@@ -50,38 +50,80 @@ function reveal(container: HTMLElement, query: string) {
   return false;
 }
 
+type Request = { result: SearchResult; query: string };
+type Ready = (type: SearchResult['type'], id?: string) => void;
+export const SearchReadyContext = createContext<Ready | null>(null);
+
+// The owning form signals its commit, including later renders with fetched data.
+export function SearchReady({ type, id }: { type: SearchResult['type']; id?: string }) {
+  const ready = useContext(SearchReadyContext);
+  useLayoutEffect(() => {
+    ready?.(type, id);
+  });
+  return null;
+}
+
 export function useSearchFocus(view: WorkspaceView) {
-  const pending = useRef<{ result: SearchResult; query: string }>();
+  const pending = useRef<Request>();
+  const frame = useRef<number>();
+  const observer = useRef<MutationObserver>();
+  const stop = useCallback(() => {
+    pending.current = undefined;
+    if (frame.current !== undefined) cancelAnimationFrame(frame.current);
+    frame.current = undefined;
+    observer.current?.disconnect();
+    observer.current = undefined;
+  }, []);
+  const ready = useCallback<Ready>(
+    (type, id) => {
+      const request = pending.current;
+      const section = sections[type];
+      if (!request || !section || !id || type !== request.result.type || id !== request.result.targetId) return;
+      const schedule = () => {
+        if (frame.current !== undefined || pending.current !== request) return;
+        frame.current = requestAnimationFrame(() => {
+          frame.current = undefined;
+          const container = document.querySelector<HTMLElement>(
+            section + '[data-result-id="' + CSS.escape(id) + '"]'
+          );
+          if (!container || pending.current !== request) return;
+          if (reveal(container, request.query)) {
+            stop();
+            return;
+          }
+          // Nested tabs or lazy fields can mount after the page itself.
+          observer.current?.disconnect();
+          observer.current = new MutationObserver(schedule);
+          observer.current.observe(container, {
+            childList: true,
+            subtree: true,
+            characterData: true,
+            attributes: true,
+            attributeFilter: ['hidden', 'value', 'aria-hidden']
+          });
+        });
+      };
+      schedule();
+    },
+    [stop]
+  );
   useEffect(() => {
     if (view === 'search') return;
-    const request = pending.current;
-    if (!request) return;
-    const { result, query } = request;
-    const selector = sections[result.type];
-    if (!selector) return;
-    // Lazy pages and form values mount separately. Stop as soon as the author interacts.
-    let timer: number;
-    const stop = () => {
-      clearTimeout(timer);
-      if (pending.current === request) pending.current = undefined;
-      window.removeEventListener('keydown', stop, true);
-      window.removeEventListener('pointerdown', stop, true);
-    };
-    let attempts = 0;
-    const locate = () => {
-      const container = document.querySelector<HTMLElement>(
-        selector + '[data-result-id="' + CSS.escape(result.targetId) + '"]'
-      );
-      if ((container && reveal(container, query)) || ++attempts >= 35) stop();
-      else timer = window.setTimeout(locate, 60);
-    };
+    if (!pending.current) return;
     window.addEventListener('keydown', stop, true);
     window.addEventListener('pointerdown', stop, true);
-    timer = window.setTimeout(locate, 100);
-    return stop;
-  }, [view]);
+    window.addEventListener('wheel', stop, true);
+    return () => {
+      window.removeEventListener('keydown', stop, true);
+      window.removeEventListener('pointerdown', stop, true);
+      window.removeEventListener('wheel', stop, true);
+      stop();
+    };
+  }, [view, stop]);
   return {
+    ready,
     focusResult: (result: SearchResult, query: string) => {
+      stop();
       pending.current = { result, query };
     },
     characterQuery: pending.current?.result.type === 'character' ? pending.current.query : undefined

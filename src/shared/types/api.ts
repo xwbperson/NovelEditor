@@ -470,6 +470,7 @@ export type NovelWorkshopApi = {
     captureCurrentWindow: () => Promise<ApiResult<WindowCaptureResult>>;
   };
   autoBackup: {
+    history: (projectId: string) => Promise<ApiResult<AutoBackupRecord[]>>;
     latest: (projectId:string)=>Promise<ApiResult<string|null>>;
     run: (input: RunAutoBackupInput) => Promise<ApiResult<AutoBackupResult>>;
   };
@@ -571,6 +572,7 @@ export type NovelWorkshopApi = {
 import type {
   AppSettings,
   AutoBackupReason,
+  AutoBackupRecord,
   AutoBackupResult,
   BookProfile,
   BookProfileInfo,
@@ -620,6 +622,7 @@ import type {
 export type {
   AppSettings,
   AutoBackupReason,
+  AutoBackupRecord,
   AutoBackupResult,
   BookProfile,
   BookProfileInfo,

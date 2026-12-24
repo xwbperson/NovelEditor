@@ -1,3 +1,4 @@
+import { SearchReady } from '../features/writing/useSearchFocus';
 import { forwardRef } from 'react';
 import { AutoComplete, Button, Empty, Input, Modal, Select, Spin, Typography } from 'antd';
 import {
@@ -110,6 +111,7 @@ export const BookProfilePage = forwardRef<BookProfilePageHandle, BookProfilePage
 
         {activeTab === 'info' ? (
           <div className="book-profile-info-scroll" data-result-id={infoDraft.projectId}>
+            <SearchReady type="profile" id={infoDraft.projectId} />
             <section className="book-profile-info-band">
               <div className="book-profile-cover-column">
                 <label
@@ -316,6 +318,7 @@ export const BookProfilePage = forwardRef<BookProfilePageHandle, BookProfilePage
                   </header>
 
                   <div className="worldview-detail-scroll" data-result-id={entryDraft?.id}>
+                    <SearchReady type="worldview" id={entryDraft?.id} />
                     <div className="worldview-detail-fields">
                       <label>
                         <span>条目标题</span>

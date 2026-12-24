@@ -1,3 +1,4 @@
+import { SearchReady } from '../writing/useSearchFocus';
 import { useState } from 'react';
 import { Button, Empty, Input, Select, Tag } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
@@ -123,6 +124,7 @@ export function Tasks({ focus }: { focus?: string }) {
       ) : (
         rows.map((t) => (
           <article data-result-id={t.id} className={t.id === focus ? 'focused' : ''} key={t.id}>
+            <SearchReady type="task" id={t.id} />
             <header>
               <Tag color={t.state === '完成' ? 'green' : t.state === '进行中' ? 'blue' : undefined}>{t.state}</Tag>
               <strong>{t.title}</strong>

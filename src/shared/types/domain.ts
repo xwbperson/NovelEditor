@@ -97,6 +97,16 @@ export type CloseBehavior = 'quit' | 'minimizeToTray';
 
 export type AutoBackupReason = 'dailyFirstSave' | 'close' | 'interval';
 
+export type AutoBackupRecord = {
+  projectId: string;
+  reason: AutoBackupReason;
+  finishedAt: string;
+  durationMs: number;
+} & (
+  | { ok: true; filePath: string; bytes?: number; deleted: number }
+  | { ok: false; error: string }
+);
+
 export type AutoBackupResult = {
   reason: AutoBackupReason;
   created: boolean;

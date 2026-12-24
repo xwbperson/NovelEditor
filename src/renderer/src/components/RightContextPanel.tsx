@@ -1,3 +1,4 @@
+import { SearchReady } from '../features/writing/useSearchFocus';
 import { useRestoreDraft } from '../features/recovery/useFormJournal';
 import { panels, useStudio } from '../features/writing/studio';
 import { ChapterPlan } from '../features/writing/ChapterPlan';
@@ -474,6 +475,7 @@ export function RightContextPanel({
             ))}
           </div>
           <section hidden={panel !== 5} className="context-section chapter-notes" data-result-id={chapterId}>
+            <SearchReady type="note" id={chapterId} />
             <div className="context-section-head">
               <Typography.Text strong>本章备注</Typography.Text>
               <small>{notes.text}</small>

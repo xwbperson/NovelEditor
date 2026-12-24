@@ -1,3 +1,4 @@
+import { SearchReady } from '../features/writing/useSearchFocus';
 import { usePlot } from '../features/plot/context';
 import { EventExtras } from '../features/plot/PlotExtras';
 import { useTimelineForm, type TimelineFormValue } from '../features/timeline/useTimelineForm';
@@ -776,7 +777,7 @@ export function TimelinePage({ projectId, volumes, focusEventId, onOpenChapter }
       )}
       <Modal
         className="timeline-detail-modal"
-        title={detailEvent ? '时间线事件详情' : '时间线事件'}
+        title={detailEvent?.title || '时间线事件'}
         open={Boolean(detailEvent)}
         width={720}
         onCancel={closeDetailModal}
@@ -797,9 +798,9 @@ export function TimelinePage({ projectId, volumes, focusEventId, onOpenChapter }
       >
         {detailEvent ? (
           <div className="timeline-detail-editor" data-result-id={detailEvent?.id}>
+            <SearchReady type="timeline" id={detailEvent?.id} />
             <div className="timeline-detail-title-row">
               <div>
-                <Typography.Title level={4}>{detailEvent.title}</Typography.Title>
                 <Typography.Text type="secondary">
                   {eventLaneSide(detailEvent) === 'main'
                     ? `${getTimelineLaneName(detailEvent)} / 主线事件`

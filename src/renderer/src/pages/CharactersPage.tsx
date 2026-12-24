@@ -1,3 +1,4 @@
+import { SearchReady } from '../features/writing/useSearchFocus';
 import {usePagedList} from '../components/usePagedList';
 import {useRestoreDraft} from '../features/recovery/useFormJournal';
 import { PlotLinks } from '../features/plot/PlotLinks';
@@ -449,6 +450,7 @@ useRestoreDraft<Partial<CharacterProfile>>('角色档案',draft?.id,patchDraft);
         </aside>
 
         <main className="character-detail-panel" data-result-id={draft?.id}>
+          <SearchReady type="character" id={draft?.id} />
           {draft ? (
             <>
               <CharacterHero

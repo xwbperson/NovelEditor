@@ -312,11 +312,11 @@ export function SettingsDialog({ onClose, onTool, hasBooks, draftCount }: Settin
                 <div className="settings-section-heading">
                   <div>
                     <Typography.Text strong>
-                      自动备份 ·{' '}
+                      备份位置 ·{' '}
                       {settings?.autoBackupRoot === settings?.defaultAutoBackupRoot ? '跟随工作区' : '自定义'}
                     </Typography.Text>
                     <Typography.Paragraph className="settings-help" type="secondary">
-                      自动备份使用完整项目包，可通过主页的“导入项目”恢复。
+                      每次生成完整项目包，可在“数据安全”中查看记录或恢复副本。
                     </Typography.Paragraph>
                   </div>
                   <Switch

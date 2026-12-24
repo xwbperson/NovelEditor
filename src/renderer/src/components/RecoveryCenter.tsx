@@ -1,3 +1,4 @@
+import { BackupHistory } from '../features/recovery/BackupHistory';
 import { Paragraphs, BatchPanel, SpacePanel, unwrap } from '../features/recovery/RevisionPanels';
 import { useEffect, useState } from 'react';
 import { Alert, App, Button, Empty, Input, Modal, Select, Spin, Tabs, Tag } from 'antd';
@@ -14,6 +15,7 @@ import type { CheckResult, RecoveryItem, RecoveryPreview } from '@shared/types/r
 type Tab = 'batch' | 'space' | 'version' | 'draft' | 'trash' | 'backup' | 'check';
 type Props = {
   books: ProjectSummary[];
+  showBackups?: boolean;
   chapterId?: string;
   onClose: (restoredChapter?: string) => void;
 };
@@ -38,12 +40,18 @@ const help: Record<Tab, string> = {
   check: '只读检查当前作品，不会修改正文、删除文件或自动修复。'
 };
 
-export function RecoveryCenter({ books, chapterId, onClose }: Props) {
+export function RecoveryCenter({ books, chapterId, onClose, showBackups }: Props) {
   const { message, modal } = App.useApp();
   const recovery = window.novelWorkshop.recovery;
   const [projectId, setProjectId] = useState(books[0]?.id);
   const [tab, setTab] = useState<Tab>(
-    chapterId ? 'version' : books[0]?.storageError ? 'backup' : books[0]?.draftCount ? 'draft' : 'check'
+    chapterId
+      ? 'version'
+      : showBackups || books[0]?.storageError
+        ? 'backup'
+        : books[0]?.draftCount
+          ? 'draft'
+          : 'check'
   );
   const unavailable = !!books.find((book) => book.id === projectId)?.storageError;
   const [items, setItems] = useState<RecoveryItem[]>([]);
@@ -254,6 +262,7 @@ export function RecoveryCenter({ books, chapterId, onClose }: Props) {
           }))}
       />
       <p className="recovery-caption">{help[tab]}</p>
+      {tab === 'backup' && projectId && <BackupHistory key={projectId + ':' + refresh} projectId={projectId} />}
       <Spin spinning={loading}>
         {tab === 'batch' && projectId ? (
           <BatchPanel key={projectId + refresh} projectId={projectId} done={() => onClose()} />

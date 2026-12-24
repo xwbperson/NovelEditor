@@ -129,10 +129,6 @@
   gap: 12px;
 }
 
-.outline-detail-title-row h4.ant-typography {
-  margin: 0;
-}
-
 .outline-tree-map-page {
   position: relative;
   flex: 1;

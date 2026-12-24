@@ -10,7 +10,10 @@
   --nw-border-soft: color-mix(in srgb, var(--ink) 11%, transparent);
   --nw-primary-contrast: var(--button-text);
   --nw-gradient: linear-gradient(135deg, var(--accent), var(--violet));
-  --nw-shadow: 0 10px 30px rgba(10, 22, 46, .09);
+  --nw-shadow: 0 12px 38px rgb(10 22 46 / 14%), 0 2px 8px rgb(10 22 46 / 6%);
+  --nw-radius: 8px;
+  --nw-dialog-radius: 12px;
+  --nw-disabled: color-mix(in srgb, var(--soft) 65%, var(--surface));
   --nw-topbar-bg: var(--surface);
   --nw-topbar-strong-bg: var(--surface);
   --nw-panel-bg: var(--surface);
@@ -40,4 +43,11 @@
   --nw-success: var(--success);
   --nw-danger: var(--danger);
   --nw-warning: var(--warning);
+}
+
+:root[data-scheme="dark"] {
+  --nw-shadow: 0 14px 46px rgb(0 0 0 / 36%);
+  --nw-border-soft: color-mix(in srgb, var(--ink) 15%, transparent);
+  --nw-text-2: color-mix(in srgb, var(--soft) 88%, var(--ink));
+  --nw-placeholder: color-mix(in srgb, var(--muted) 88%, var(--ink));
 }

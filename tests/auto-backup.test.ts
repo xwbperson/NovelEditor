@@ -68,6 +68,45 @@ describe('AutoBackupService', () => {
     expect(exportProjectTo).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps the failure and the successful retry across restarts without counting skipped triggers', async () => {
+    const exportProjectTo = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('目录不可写'))
+      .mockImplementation(createFakeExporter());
+    const service = new AutoBackupService({ exportProjectTo } as never);
+    await expect(service.run('project-1', 'dailyFirstSave')).rejects.toThrow('目录不可写');
+    const retry = await service.run('project-1', 'dailyFirstSave');
+    await service.run('project-1', 'dailyFirstSave');
+    const reopened = new AutoBackupService({ exportProjectTo } as never);
+    const records = reopened.history('project-1');
+    expect(records).toHaveLength(2);
+    expect(records[0]).toMatchObject({ ok: true, reason: 'dailyFirstSave', bytes: 8, filePath: retry.filePath });
+    expect(records[1]).toMatchObject({ ok: false, error: '目录不可写' });
+    expect(records.every((r) => r.durationMs >= 0 && Number.isFinite(Date.parse(r.finishedAt)))).toBe(true);
+    expect(reopened.history('project-2')).toEqual([]);
+    expect(() => reopened.history('../invalid')).toThrow();
+  });
+
+  it('records a shared in-flight export once and caps history independently of ZIP retention', async () => {
+    const exportProjectTo = createFakeExporter();
+    const service = new AutoBackupService({ exportProjectTo } as never);
+    await Promise.all([service.run('p1', 'close'), service.run('p1', 'interval')]);
+    expect(service.history('p1')).toHaveLength(1);
+    await service.run('p2', 'interval');
+    for (let i = 0; i < 21; i++) await service.run('p1', 'interval');
+    expect(service.history('p1')).toHaveLength(20);
+    expect(service.history('p1')[0]).toMatchObject({ ok: true, deleted: 1 });
+    expect(service.history('p2')).toHaveLength(1);
+  });
+
+  it('keeps the backup usable when the diagnostic log is unreadable', async () => {
+    fs.writeFileSync(path.join(testState.root, 'auto-backup-history.json'), '{');
+    const service = new AutoBackupService({ exportProjectTo: createFakeExporter() } as never);
+    const result = await service.run('p1', 'dailyFirstSave');
+    expect(result.created && fs.existsSync(result.filePath!)).toBe(true);
+    expect(() => service.history('p1')).toThrow();
+  });
+
   it('removes old automatic backups beyond the per-project retention count', async () => {
     testState.settings.autoBackupRetentionCount = 2;
     const projectBackupRoot = path.join(testState.settings.autoBackupRoot, 'project-1');

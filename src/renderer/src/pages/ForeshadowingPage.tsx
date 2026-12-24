@@ -1,3 +1,4 @@
+import { SearchReady } from '../features/writing/useSearchFocus';
 import { PlotLinks } from '../features/plot/PlotLinks';
 import { usePlot } from '../features/plot/context';
 import { useForeshadowingForm, type ForeshadowingFormValue } from '../features/foreshadowing/useForeshadowingForm';
@@ -423,6 +424,7 @@ export function ForeshadowingPage({
               </aside>
 
               <section className="foreshadowing-detail-panel" data-result-id={selected?.id}>
+                <SearchReady type="foreshadowing" id={selected?.id} />
                 {selected ? (
                   <>
                     <div className="foreshadowing-detail-heading">

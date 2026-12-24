@@ -83,7 +83,7 @@ export function StatusBar({
       <span>今日保存 {todayStats?.saveCount ?? 0}次</span>
       <button
         className={'backup-info' + (backupError ? ' status-failed' : '')}
-        title={backupError || '查看数据安全与恢复'}
+        title={backupError || '查看自动备份记录与恢复文件'}
         onClick={backupError && canRetry ? retryBackup : openSafety}
       >
         {backupError

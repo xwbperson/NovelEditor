@@ -1,3 +1,4 @@
+import { SearchReady } from '../features/writing/useSearchFocus';
 import { OutlineExtras, OutlineOrder } from '../features/plot/PlotExtras';
 import { usePlot } from '../features/plot/context';
 import { useOutlineForm, type OutlineFormValue } from '../features/outline/useOutlineForm';
@@ -623,7 +624,7 @@ export function OutlinePage({ projectId, volumes, focusNodeId, onOpenChapter }: 
 
       <Modal
         className="outline-detail-modal"
-        title={detailNode ? '节点详情' : '大纲详情'}
+        title={detailNode?.title || '大纲详情'}
         open={Boolean(detailNode)}
         width={680}
         onCancel={() => void autosave.run(() => setDetailNodeId(undefined))}
@@ -647,9 +648,9 @@ export function OutlinePage({ projectId, volumes, focusNodeId, onOpenChapter }: 
       >
         {detailNode ? (
           <div className="outline-detail-editor" data-result-id={detailNode?.id}>
+            <SearchReady type="outline" id={detailNode?.id} />
             <div className="outline-detail-title-row">
               <Typography.Text type="secondary">{autosave.text}</Typography.Text>
-              <Typography.Title level={4}>{detailNode.title}</Typography.Title>
               <Tag className={`outline-status-tag status-${detailNode.status}`}>
                 {statusMeta[detailNode.status].label}
               </Tag>
