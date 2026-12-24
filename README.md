@@ -1,10 +1,14 @@
-# 小说工坊 · NovelEditor 1.0.9
+# 小说工坊 · NovelEditor 1.1.0
 
 面向 Windows 的本地长篇小说写作软件。使用 Electron、React、TypeScript、TipTap 和 SQLite 开发。
 
-1.0.9 将单书备份压缩和导出移至后台，减少书架与工作台的重复读取，详见[专项验收](docs/07-验收与回归.md)。后续根据实际写作体验微调界面和功能，文档中的候选功能暂不实施。
+1.1.0 完善大纲、世界观、角色和剧情线的连续录入体验，详见[专项验收](docs/07-验收与回归.md)。后续根据实际写作体验微调界面和功能，文档中的候选功能暂不实施。
 
 ## 开始写作
+
+从 [GitHub Release](https://github.com/xwbperson/NovelEditor/releases/tag/v1.1.0) 下载 Windows x64 安装版或便携版。升级前建议备份工作区。便携版不包含个人作品，换电脑时需要单独迁移工作区。
+
+## 从源码启动
 
 安装 Node.js 和 npm 后，在项目根目录打开 PowerShell。首次启动前安装锁定版本的依赖，并为 Electron 重建 SQLite 原生模块。
 

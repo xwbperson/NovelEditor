@@ -3,7 +3,7 @@ import {usePagedList} from '../components/usePagedList';
 import {useRestoreDraft} from '../features/recovery/useFormJournal';
 import { PlotLinks } from '../features/plot/PlotLinks';
 import { useSectionSave } from '../features/writing/useSectionSave';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { App, Button, Empty, Input, Select, Space, Tabs, Tag, Typography } from 'antd';
 import { UserAddOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
 import type { CharacterAttribute, CharacterMilestone, CharacterProfile, CharacterRelation, CharacterRole, CharacterStatus, Foreshadowing, VolumeSummary } from '@shared/types/domain';
@@ -51,6 +51,16 @@ export function CharactersPage({
   const [foreshadowings, setForeshadowings] = useState<Foreshadowing[]>([]);
   const [selectedId, setSelectedId] = useState<string>();
   const [draft, setDraft] = useState<CharacterProfile>();
+
+  const newCharacter = useRef<string>();
+  const [creating, setCreating] = useState(false);
+  useEffect(() => {
+    if (!draft || draft.id !== newCharacter.current) return;
+    newCharacter.current = undefined;
+    const field = document.querySelector<HTMLInputElement>('.character-hero .character-name-input');
+    field?.focus();
+    field?.select();
+  }, [draft?.id]);
 
   const [saving, setSaving] = useState(false);
   const [query, setQuery] = useState('');
@@ -133,7 +143,7 @@ export function CharactersPage({
 
   useEffect(() => {
     const item = characters.find((character) => character.id === focusCharacterId);
-    if (!item) return;
+    if (!item || newCharacter.current) return;
     setSelectedId(item.id);
     const query = searchQuery?.toLocaleLowerCase();
     function hit(value: unknown): boolean {
@@ -168,14 +178,24 @@ useRestoreDraft<Partial<CharacterProfile>>('角色档案',draft?.id,patchDraft);
   };
 
   const createCharacter = async (): Promise<void> => {
-    try { await autosave.flush(); } catch { return; }
-    const result = await window.novelWorkshop.character.create({ projectId, name: '新角色' });
-    if (!result.ok) {
-      message.error(result.error.message);
-      return;
+    if (creating) return;
+    setCreating(true);
+    try {
+      try { await autosave.flush(); } catch { return; }
+      const result = await window.novelWorkshop.character.create({ projectId, name: '新角色' });
+      if (!result.ok) {
+        message.error(result.error.message);
+        return;
+      }
+      newCharacter.current = result.data.id;
+      setQuery('');
+      setRoleFilter('all');
+      setStatusFilter('all');
+      await load(result.data.id);
+      setActiveTab('profile');
+    } finally {
+      setCreating(false);
     }
-    await load(result.data.id);
-    setActiveTab('profile');
   };
 
   const autosave = useSectionSave(selectedId, '角色档案', async latest => {
@@ -369,7 +389,7 @@ useRestoreDraft<Partial<CharacterProfile>>('角色档案',draft?.id,patchDraft);
         </div>
         <Space>
           <Tag color={dirty ? 'warning' : 'default'}>{autosave.text}</Tag>
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => void createCharacter()}>
+          <Button type="primary" icon={<PlusOutlined />} loading={creating} onClick={() => void createCharacter()}>
             新建角色
           </Button>
         </Space>
@@ -380,7 +400,7 @@ useRestoreDraft<Partial<CharacterProfile>>('角色档案',draft?.id,patchDraft);
           <UserAddOutlined />
           <h3>这本书里会有哪些人？</h3>
           <p>先写下名字和人物定位，后续可以补充关系、成长经历和出场章节。</p>
-          <Button onClick={() => void createCharacter()} icon={<PlusOutlined />}>创建第一个角色</Button>
+          <Button loading={creating} onClick={() => void createCharacter()} icon={<PlusOutlined />}>创建第一个角色</Button>
         </div>
       ) : <>
       <div className="character-stats">

@@ -480,10 +480,13 @@ export function OutlinePage({ projectId, volumes, focusNodeId, onOpenChapter }: 
           className="outline-node-title-input"
           value={editingTitle}
           autoFocus
+          onFocus={(event) => event.target.select()}
+          maxLength={120}
           onBlur={() => void commitNodeTitle(node)}
           onChange={(event) => setEditingTitle(event.target.value)}
           onClick={(event) => event.stopPropagation()}
           onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing || event.keyCode === 229) return;
             if (event.key === 'Enter') {
               event.currentTarget.blur();
             }
@@ -660,6 +663,10 @@ export function OutlinePage({ projectId, volumes, focusNodeId, onOpenChapter }: 
               <Form.Item name="title" label="节点名称" rules={[{ required: true, message: '请输入节点名称' }]}>
                 <Input maxLength={120} />
               </Form.Item>
+              <Form.Item name="content" label="情节说明">
+                <Input.TextArea autoSize={{ minRows: 5, maxRows: 14 }} maxLength={4000} showCount
+                  placeholder="先记下一个画面、一句对白，或人物在这里做出的选择…" />
+              </Form.Item>
               <Form.Item name="status" label="状态">
                 <Select options={statusOptions} />
               </Form.Item>
@@ -684,9 +691,6 @@ export function OutlinePage({ projectId, volumes, focusNodeId, onOpenChapter }: 
                   }}
                 />
               </div>
-              <Form.Item name="content" label="说明">
-                <Input.TextArea rows={8} maxLength={4000} />
-              </Form.Item>
             </Form>
           </div>
         ) : null}

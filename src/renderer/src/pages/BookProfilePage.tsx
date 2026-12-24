@@ -40,7 +40,7 @@ export const BookProfilePage = forwardRef<BookProfilePageHandle, BookProfilePage
       setCategoryModalOpen,
       categoryName,
       setCategoryName,
-      entryModalOpen,
+      focusNewEntry, creatingEntry, entryModalOpen,
       setEntryModalOpen,
       entryTitle,
       setEntryTitle,
@@ -420,11 +420,19 @@ export const BookProfilePage = forwardRef<BookProfilePageHandle, BookProfilePage
         <Modal
           title="新建世界观条目"
           open={entryModalOpen}
+          confirmLoading={creatingEntry}
+          destroyOnHidden
+          focusTriggerAfterClose={false}
+          afterClose={() => {
+            if (!focusNewEntry.current) return;
+            focusNewEntry.current = false;
+            document.querySelector<HTMLTextAreaElement>('textarea.worldview-content-input, .worldview-content-input textarea')?.focus();
+          }}
           okText="创建"
           cancelText="取消"
           okButtonProps={{ disabled: !entryTitle.trim() || !entryCategoryId }}
           onOk={() => void createEntry()}
-          onCancel={() => setEntryModalOpen(false)}
+          onCancel={() => !creatingEntry && setEntryModalOpen(false)}
         >
           <div className="worldview-create-form">
             <label>
@@ -434,7 +442,7 @@ export const BookProfilePage = forwardRef<BookProfilePageHandle, BookProfilePage
                 value={entryTitle}
                 maxLength={120}
                 onChange={(event) => setEntryTitle(event.target.value)}
-                onPressEnter={() => void createEntry()}
+                onPressEnter={(e) => { if (!e.nativeEvent.isComposing && e.keyCode !== 229) void createEntry(); }}
               />
             </label>
             <label>

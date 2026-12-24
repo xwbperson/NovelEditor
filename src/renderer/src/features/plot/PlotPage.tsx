@@ -28,6 +28,15 @@ const fresh: Line = {
   archived: false,
   revision: 0
 };
+const prompts = {
+  goal: '谁想要什么？有什么阻碍？',
+  opening: '哪件事打破了原有的生活？',
+  development: '第一次尝试带来了什么后果？',
+  turn: '什么意外让人物改变计划？',
+  climax: '人物必须做出什么选择？',
+  ending: '留下了什么改变或悬念？'
+};
+
 const fields = [
   ['goal', '核心目标'],
   ['opening', '起点'],
@@ -373,6 +382,7 @@ function LineDialog({
     >
       <div className="plot-form-row">
         <Input
+          data-line-title
           placeholder="剧情线名称"
           value={line.title}
           maxLength={120}
@@ -388,7 +398,7 @@ function LineDialog({
         <label key={key}>
           {label}
           <Input.TextArea
-            placeholder={key === 'goal' ? '这条线要解决什么问题？' : label + '（可选）'}
+            placeholder={prompts[key]}
             autoSize={{ minRows: key === 'goal' ? 2 : 1, maxRows: 5 }}
             value={line[key]}
             onChange={(e) => set({ ...line, [key]: e.target.value })}
@@ -418,6 +428,7 @@ export function PlotDialog({draft,
   const [busy, setBusy] = useState(false);
   const scope = useContext(SaveScope);
   const pending = useRef<Promise<void>>();
+  const formRef = useRef<HTMLDivElement>(null);
   const committed = useRef(false);
  const journal=useDialogDraft(title,dirty,draft);
   const save = async () => {
@@ -457,7 +468,13 @@ export function PlotDialog({draft,
       open
       title={title}
       width={590}
+      afterOpenChange={(open) => {
+        const form = formRef.current;
+        if (open && form && !form.contains(document.activeElement))
+          form.querySelector<HTMLInputElement>('[data-line-title]')?.focus();
+      }}
       okText="保存"
+      okButtonProps={{ title: 'Ctrl + Enter 保存' }}
       cancelText="取消"
       maskClosable={false}
       confirmLoading={busy}
@@ -466,7 +483,15 @@ export function PlotDialog({draft,
       }}
       onOk={() => void attempt(save)}
     >
-      <div className="plot-form">{children}</div>
+      <div ref={formRef} className="plot-form" onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing || event.keyCode === 229 || busy) return;
+        if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) &&
+            (event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement) &&
+            !event.target.closest('.ant-select')) {
+          event.preventDefault();
+          void attempt(save);
+        }
+      }}>{children}</div>
     </Modal>
   );
 }

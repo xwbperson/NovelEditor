@@ -111,6 +111,8 @@ export function useBookProfile(
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryModalOpen, setCategoryModalOpen] = useState(false);
   const [categoryName, setCategoryName] = useState('');
+  const focusNewEntry = useRef(false);
+  const [creatingEntry, setCreatingEntry] = useState(false);
   const [entryModalOpen, setEntryModalOpen] = useState(false);
   const [entryTitle, setEntryTitle] = useState('');
   const [entryCategoryId, setEntryCategoryId] = useState<string>();
@@ -405,10 +407,10 @@ export function useBookProfile(
 
   const createEntry = async (): Promise<void> => {
     const title = entryTitle.trim();
-    if (!title || !entryCategoryId || !(await saveEntry())) {
-      return;
-    }
+    if (!title || !entryCategoryId || creatingEntry) return;
+    setCreatingEntry(true);
     try {
+      if (!(await saveEntry())) return;
       const entry = ensureOk(
         await window.novelWorkshop.bookProfile.createEntry({
           projectId,
@@ -428,6 +430,8 @@ export function useBookProfile(
             }
           : current
       );
+      focusNewEntry.current = true;
+      setSearchQuery('');
       setEntryModalOpen(false);
       setSelectedCategoryId(entry.categoryId);
       setSelectedEntryId(entry.id);
@@ -436,6 +440,8 @@ export function useBookProfile(
       setEntrySaveStatus('saved');
     } catch (error) {
       message.error(error instanceof Error ? error.message : '创建世界观条目失败');
+    } finally {
+      setCreatingEntry(false);
     }
   };
 
@@ -525,7 +531,7 @@ export function useBookProfile(
     setCategoryModalOpen,
     categoryName,
     setCategoryName,
-    entryModalOpen,
+    focusNewEntry, creatingEntry, entryModalOpen,
     setEntryModalOpen,
     entryTitle,
     setEntryTitle,

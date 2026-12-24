@@ -67,6 +67,11 @@ export function CharacterHero({
         <div>
           <Input
             className="character-name-input"
+            title="回车后填写角色简介"
+            onPressEnter={(event) => {
+              if (!event.nativeEvent.isComposing && event.keyCode !== 229)
+                event.currentTarget.closest('.character-hero-copy')?.querySelector('textarea')?.focus();
+            }}
             value={draft.name}
             maxLength={80}
             onChange={(event) => onPatch({ name: event.target.value })}
