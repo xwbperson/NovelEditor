@@ -1,3 +1,4 @@
+import { releaseProjectDatabase } from '../db/connection';
 import {validate} from './validate';
 import {protectionHandlers} from './protection';
 import { StudioService } from '../services/StudioService';
@@ -53,7 +54,7 @@ export type IpcRuntime = {
 };
 
 export function registerIpcHandlers(): IpcRuntime {
-  const projectService = new ProjectService();
+  const projectService = new ProjectService(true);
   const projectExportService = new ProjectExportService(projectService);
   const autoBackupService = new AutoBackupService(projectExportService);
   const projectImportService = new ProjectImportService(projectService);
@@ -103,11 +104,13 @@ export function registerIpcHandlers(): IpcRuntime {
   const ensureIdle=()=>{
     flushPreferences();
     if(pendingOperations>1||autoBackupService.busy)throw new Error('正在处理其他任务，请稍后再操作工作区');
+    releaseProjectDatabase();
   };
   for(const [key,action] of Object.entries(protectionHandlers(projectService,ensureIdle))){
     handle('protection:'+key,input=>action(input as never) as unknown)
   }
 
+  handle('project:release', () => { releaseProjectDatabase(); return true; });
   handle('project:list', () => projectService.list());
   handle('project:create', (input) => {
     const result = projectService.create(input as never);
@@ -321,6 +324,11 @@ export function registerLifecycleHandlers(
   mainWindow: BrowserWindow,
   backupLastActiveProjectOnClose: () => Promise<void>
 ): { requestQuit: () => void } {
+  mainWindow.webContents.on('did-start-navigation', (_event, _url, inPlace, mainFrame) => {
+    if (mainFrame && !inPlace) releaseProjectDatabase();
+  });
+  mainWindow.webContents.on('render-process-gone', () => releaseProjectDatabase());
+  mainWindow.once('closed', () => releaseProjectDatabase());
   let closeConfirmed = false;
   let closePending = false;
   let quitRequested = false;

@@ -3,7 +3,7 @@ import { getProjectDbPath } from '../app/paths';
 import type { SearchInput } from '../../shared/types/api';
 import { SEARCH_PAGE_SIZE, type SearchResult, type SearchResultType } from '../../shared/types/domain';
 import { assertNonEmptyString } from '../../shared/validators/inputs';
-import { withProjectDatabase } from '../db/connection';
+import { projectRevision, withProjectDatabase } from '../db/connection';
 import { ProjectService } from './ProjectService';
 
 const SEARCH_TYPES = new Set<SearchResultType>([
@@ -31,8 +31,10 @@ type Snapshot = {
   bodyHits: number;
 };
 
-// No persistent SQLite handle. A live WAL may contain newer edits than the main file.
+// A live WAL outside the foreground session cannot be validated from file timestamps.
 function stamp(directory: string) {
+  const revision = projectRevision(directory);
+  if (revision) return revision;
   const file = getProjectDbPath(directory);
   if (fs.existsSync(file + '-wal')) return;
   const stat = fs.statSync(file, { bigint: true });
@@ -80,8 +82,9 @@ export class SearchService {
       return occurrence;
     };
 
+    const before = stamp(directory);
     let cached = this.snapshot;
-    if (cached && cached.key === key && cached.expires > Date.now() && cached.stamp === stamp(directory)) {
+    if (cached && cached.key === key && cached.expires > Date.now() && cached.stamp === before) {
       // Only fetch the text of chapters intersecting this page. Never retain the manuscript.
       const selected = cached.chapters.filter((c) => c.start < end && c.start + Math.max(1, c.hits) > start);
       if (selected.length)
@@ -98,13 +101,17 @@ export class SearchService {
       let chapterTotal = 0,
         bodyHits = 0,
         budget = 2_000_000 - key.length;
-      const others = this.collect(input, (chapter, content) => {
-        const hits = scan(chapter, content, chapterTotal, true);
-        budget -= 200 + chapter.title.length + chapter.id.length;
-        if (budget > 0) chapters.push({ chapter, start: chapterTotal, hits });
-        chapterTotal += Math.max(1, hits);
-        bodyHits += hits;
-      });
+      const others = this.collect(
+        input,
+        (chapter, content) => {
+          const hits = scan(chapter, content, chapterTotal, true);
+          budget -= 200 + chapter.title.length + chapter.id.length;
+          if (budget > 0) chapters.push({ chapter, start: chapterTotal, hits });
+          chapterTotal += Math.max(1, hits);
+          bodyHits += hits;
+        },
+        directory
+      );
       for (const row of others) budget -= 200 + row.title.length + row.snippet.length + row.subtitle.length;
       const version = stamp(directory);
       cached = {
@@ -116,7 +123,7 @@ export class SearchService {
         chapterTotal,
         bodyHits
       };
-      if (version && budget > 0) this.snapshot = cached;
+      if (version && (!before?.startsWith('session:') || before === version) && budget > 0) this.snapshot = cached;
     }
     const offset = Math.max(0, start - cached.chapterTotal);
     items.push(...cached.others.slice(offset, offset + SEARCH_PAGE_SIZE - items.length));
@@ -129,7 +136,8 @@ export class SearchService {
 
   private collect(
     input: SearchInput,
-    collectChapter?: (result: SearchResult, content: string) => void
+    collectChapter?: (result: SearchResult, content: string) => void,
+    directory?: string
   ): SearchResult[] {
     const projectId = assertNonEmptyString(input.projectId, 'Project id');
     const query = typeof input.query === 'string' ? input.query.trim() : '';
@@ -139,7 +147,7 @@ export class SearchService {
       return [];
     }
 
-    const projectPath = this.projectService.getProjectPathOrThrow(projectId);
+    const projectPath = directory ?? this.projectService.getProjectPathOrThrow(projectId);
     const like = `%${query.replace(/[!%_]/g, (c) => '!' + c)}%`;
 
     return withProjectDatabase(projectPath, (db) => {

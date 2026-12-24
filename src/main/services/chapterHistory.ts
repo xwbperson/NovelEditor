@@ -12,9 +12,12 @@ export function checkedContent(value: unknown) {
 }
 
 // Call inside the same transaction as the edit. Never save a second copy of an identical revision.
-export function checkpoint(db: Database.Database, chapterId: string, reason: string, nextJson: string): void {
-  const row = db.prepare('SELECT content_json, word_count FROM chapters WHERE id = ?').get(chapterId) as
-    { content_json: string; word_count: number } | undefined;
+type PreviousChapter = { content_json: string; word_count: number };
+export function checkpoint(
+  db: Database.Database, chapterId: string, reason: string, nextJson: string, existing?: PreviousChapter
+): void {
+  const row = existing ?? (db.prepare('SELECT content_json, word_count FROM chapters WHERE id = ?')
+    .get(chapterId) as PreviousChapter | undefined);
   if (!row || row.content_json === nextJson) return;
   const last = db.prepare(`SELECT content_json FROM chapter_versions WHERE chapter_id = ?
     ORDER BY created_at DESC, rowid DESC LIMIT 1`).pluck().get(chapterId);

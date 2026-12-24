@@ -181,14 +181,14 @@ export class ChapterService {
       let todayStats: WritingDailyStats | undefined;
       const save = db.transaction(() => {
         const existingChapter = db
-          .prepare('SELECT word_count FROM chapters WHERE project_id = ? AND id = ?')
-          .get(projectId, chapterId) as { word_count: number } | undefined;
+          .prepare('SELECT word_count, content_json FROM chapters WHERE project_id = ? AND id = ?')
+          .get(projectId, chapterId) as { word_count: number; content_json: string } | undefined;
 
         if (!existingChapter) {
           throw new DomainError('CHAPTER_NOT_FOUND', 'Chapter not found');
         }
 
-        checkpoint(db, chapterId, '正文修改前', json);
+        checkpoint(db, chapterId, '正文修改前', json, existingChapter);
         const result = db
           .prepare(
             `UPDATE chapters

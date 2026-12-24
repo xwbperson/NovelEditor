@@ -1,3 +1,4 @@
+import {activateProjectDatabase,releaseProjectDatabase,withProjectDatabase} from '../src/main/db/connection';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -26,6 +27,7 @@ describe.runIf(Boolean(process.versions.electron))('SearchService extended modul
   });
 
   afterEach(() => {
+    releaseProjectDatabase();
     fs.rmSync(projectPath, { recursive: true, force: true });
   });
 
@@ -121,6 +123,26 @@ describe.runIf(Boolean(process.versions.electron))('SearchService extended modul
     } finally {
       writer.close();
     }
+  });
+
+  it('reuses the session query and invalidates on both local and external commits',()=>{
+    activateProjectDatabase(projectPath);
+    const request={projectId,query:'群像',scope:'profile' as const,page:1};
+    const collect=vi.spyOn(service as unknown as {collect:()=>unknown}, 'collect');
+    expect(service.page(request).total).toBe(1);
+    expect(service.page(request).total).toBe(1);
+    expect(collect).toHaveBeenCalledTimes(1);
+    withProjectDatabase(projectPath,db=>db.prepare("UPDATE projects SET tags_json='[]'").run());
+    expect(service.page(request).total).toBe(0);
+    const external=new Database(path.join(projectPath,'project.db'));
+    try {
+      external.prepare("UPDATE projects SET synopsis='群像'").run();
+      expect(service.page(request).total).toBe(1);
+    }finally{external.close()}
+    releaseProjectDatabase();
+    activateProjectDatabase(projectPath);
+    expect(service.page(request).total).toBe(1);
+    expect(collect).toHaveBeenCalledTimes(4);
   });
 
   it('returns matching results from multiple new modules in all scope', () => {

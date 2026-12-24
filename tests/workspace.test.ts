@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { activateProjectDatabase, releaseProjectDatabase, withProjectDatabase, projectRevision } from '../src/main/db/connection';
 import { Workspace } from '../src/main/app/workspace';
 import { writeJson, readJson } from '../src/main/app/jsonFile';
 import { migrateProjectDb, PROJECT_SCHEMA_VERSION } from '../src/main/db/migrate';
@@ -27,7 +28,7 @@ beforeEach(() => {
   legacy = path.join(environment.dir, 'NovelWorkshopData');
   workspace = new Workspace(legacy, root);
 });
-afterEach(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
+afterEach(() => { releaseProjectDatabase(); fs.rmSync(tmp, { recursive: true, force: true }); });
 
 describe('workspace layout and persistence', () => {
   it('upgrades the legacy split layout once and keeps overrides and old archives', () => {
@@ -104,7 +105,7 @@ describe.runIf(Boolean(process.versions.electron))('workspace and SQLite', () =>
     writeJson(path.join(legacy, 'settings.json'), { projectRoot: root, autoBackupEnabled: true });
     const manager = getWorkspace();
     const initial = manager.start();
-    const books = new ProjectService();
+    const books = new ProjectService(true);
     const first = books.create({ name: '测试书' });
     const id = first.project.id;
     const volume = new VolumeService(books).create({ projectId: id, title: '第二卷' });
@@ -116,11 +117,14 @@ describe.runIf(Boolean(process.versions.electron))('workspace and SQLite', () =>
     expect(exporter.exportFullText(id).filePath).toContain(initial.defaultBackupExportRoot);
     const backup = await new AutoBackupService(exporter).run(id, 'dailyFirstSave');
     expect(backup.filePath).toContain(initial.defaultAutoBackupRoot);
+    expect(projectRevision(first.project.projectPath)).toBeDefined();
+    releaseProjectDatabase();
     const other = manager.change(path.join(tmp, '复制'), 'copy');
     expect(books.open(id).volumes.map(v => v.chapters?.length)).toEqual([1, 1]);
     expect(books.list()[0]?.projectPath).toBe(path.join(other.projectRoot, id));
     expect(fs.readFileSync(path.join(other.dataRoot, 'global-tools.db'), 'utf8')).toBe('preserve unchanged');
     books.delete(id);
+    expect(projectRevision(path.join(other.projectRoot,id))).toBeUndefined();
     expect(books.listTrash()).toHaveLength(1);
     manager.change(path.join(tmp, '空白'), 'new');
     expect([books.list(), books.listTrash()]).toEqual([[], []]);
@@ -139,6 +143,36 @@ describe.runIf(Boolean(process.versions.electron))('workspace and SQLite', () =>
     expect(() => workspace.change(bad.workspaceRoot, 'open')).toThrow();
     expect(workspace.settings()).toEqual(current);
     expect(new Workspace(legacy, root).start()).toEqual(current);
+  });
+
+  it('retains only the active handle, rolls back failures and releases it before file operations',()=>{
+    const one=path.join(tmp,'one'),two=path.join(tmp,'two');
+    for(const dir of [one,two]){
+      fs.mkdirSync(dir);
+      withProjectDatabase(dir,db=>expect(db.open).toBe(true));
+    }
+    activateProjectDatabase(one);
+    const db=withProjectDatabase(one,conn=>conn);
+    const other=withProjectDatabase(two,conn=>conn);
+    expect(other.open).toBe(false);
+    expect(withProjectDatabase(one,conn=>conn===db)).toBe(true);
+    expect(db.pragma('foreign_keys',{simple:true})).toBe(1);
+    expect(db.pragma('journal_mode',{simple:true})).toBe('wal');
+    const plan=db.prepare('EXPLAIN QUERY PLAN SELECT id,project_id,volume_id,title,word_count,sort_order,created_at,updated_at,last_saved_at FROM chapters WHERE project_id=? ORDER BY volume_id,sort_order,created_at').all('p');
+    expect(JSON.stringify(plan)).toContain('COVERING INDEX idx_directory_summary');
+    expect(()=>withProjectDatabase(one,conn=>conn.transaction(()=>{
+      conn.exec("DELETE FROM schema_migrations");
+      throw new Error('abort');
+    })())).toThrow('abort');
+    expect(db.prepare('SELECT count(*) FROM schema_migrations').pluck().get()).toBe(PROJECT_SCHEMA_VERSION);
+    activateProjectDatabase(two);
+    expect(db.open).toBe(false);
+    const second=withProjectDatabase(two,conn=>conn);
+    releaseProjectDatabase(one);
+    expect(second.open).toBe(true);
+    releaseProjectDatabase();
+    expect(second.open).toBe(false);
+    fs.renameSync(two,path.join(tmp,'renamed'));
   });
 
   it('migrates v15 once, uses covering and reverse indexes and rejects future versions', () => {

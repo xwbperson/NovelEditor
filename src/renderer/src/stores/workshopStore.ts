@@ -154,8 +154,9 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
       if (chapterId) {
         await get().selectChapter(chapterId);
       }
-      await get().loadProjects();
+      set({ projects: upsertProject(get().projects, result.project) });
     } catch (error) {
+      if (!get().activeProject) void window.novelWorkshop.project.release();
       set({ errorMessage: error instanceof Error ? error.message : '创建项目失败', loading: false });
       throw error;
     }
@@ -182,6 +183,7 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
         set({ currentChapter: undefined, currentWordCount: 0 });
       }
     } catch (error) {
+      if (!get().activeProject) void window.novelWorkshop.project.release();
       set({ errorMessage: error instanceof Error ? error.message : '打开项目失败', loading: false });
     }
   },
@@ -203,6 +205,7 @@ export const useWorkshopStore = create<WorkshopState>((set, get) => ({
   },
 
   closeProject: () => {
+    void window.novelWorkshop.project.release();
     selectionVersion++;
     set({
       activeProject: undefined,

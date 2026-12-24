@@ -13,7 +13,7 @@ import type {
   VolumeSummary
 } from '../../shared/types/domain';
 import { ensureDataRoot, getProjectPath, getTrashRoot } from '../app/paths';
-import { openProjectDatabase, withProjectDatabase } from '../db/connection';
+import { activateProjectDatabase, releaseProjectDatabase, openProjectDatabase, withProjectDatabase } from '../db/connection';
 import {
   findProjectIndex,
   readProjectIndex,
@@ -32,6 +32,8 @@ type TrashMetadata = {
 const TRASH_METADATA_FILE = '.trash-info.json';
 
 export class ProjectService {
+  constructor(private readonly keepActive = false) {}
+
   list(): ProjectSummary[] {
     ensureDataRoot();
     const projects: ProjectSummary[] = [];
@@ -104,10 +106,16 @@ export class ProjectService {
 
   open(projectId: string): ProjectOpenResult {
     const projectPath = this.getProjectPathOrThrow(projectId);
-    return withProjectDatabase(projectPath, db => ({
-      project: this.readSummary(db, projectId, projectPath),
-      volumes: this.getVolumesWithChapters(db, projectId)
-    }));
+    if (this.keepActive) activateProjectDatabase(projectPath);
+    try {
+      return withProjectDatabase(projectPath, db => ({
+        project: this.readSummary(db, projectId, projectPath),
+        volumes: this.getVolumesWithChapters(db, projectId)
+      }));
+    } catch (error) {
+      if (this.keepActive) releaseProjectDatabase(projectPath);
+      throw error;
+    }
   }
 
   update(input: UpdateProjectInput): ProjectSummary {
@@ -123,7 +131,7 @@ export class ProjectService {
     }
 
     const now = new Date().toISOString();
-    withProjectDatabase(record.projectPath, (db) => {
+    const summary = withProjectDatabase(record.projectPath, (db) => {
       const result = db
         .prepare(
           `UPDATE projects
@@ -135,6 +143,7 @@ export class ProjectService {
       if (result.changes === 0) {
         throw new DomainError('PROJECT_NOT_FOUND', 'Project metadata not found');
       }
+      return this.readSummary(db, projectId, record.projectPath);
     });
 
     upsertProjectIndex({
@@ -144,7 +153,7 @@ export class ProjectService {
       updatedAt: now
     });
 
-    return this.getProjectSummary(projectId);
+    return summary;
   }
 
   delete(projectId: string): { projectId: string } {
@@ -156,6 +165,7 @@ export class ProjectService {
     const deletedAt = new Date().toISOString();
     const trashRoot = getTrashRoot();
     const target = path.join(trashRoot, `${projectId}-${Date.now()}`);
+    releaseProjectDatabase(record.projectPath);
     fs.renameSync(record.projectPath, target);
     writeTrashMetadata(target, {
       projectId,
@@ -280,20 +290,20 @@ export class ProjectService {
            p.cover_image,
            p.created_at,
            p.updated_at,
+           (SELECT COUNT(*) FROM chapter_drafts) AS draft_count,
            COALESCE((SELECT SUM(word_count) FROM chapters WHERE project_id = p.id), 0) AS total_word_count,
            COALESCE((SELECT COUNT(*) FROM volumes WHERE project_id = p.id), 0) AS volume_count,
            COALESCE((SELECT COUNT(*) FROM chapters WHERE project_id = p.id), 0) AS chapter_count
          FROM projects p
          WHERE p.id = ?`
       )
-      .get(projectId) as unknown;
+      .get(projectId) as (Parameters<typeof mapProject>[0] & {draft_count:number}) | undefined;
 
     if (!row) {
       throw new DomainError('PROJECT_NOT_FOUND', 'Project metadata not found');
     }
 
-    const draftCount = db.prepare('SELECT COUNT(*) FROM chapter_drafts').pluck().get() as number;
-    return { ...mapProject(row as Parameters<typeof mapProject>[0], projectPath), draftCount };
+    return { ...mapProject(row, projectPath), draftCount: row.draft_count };
   }
 
   getProjectPathOrThrow(projectId: string): string {

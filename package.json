@@ -1,6 +1,6 @@
 {
   "name": "novel-workshop",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "description": "小说工坊 - 本地长篇小说写作工作台",
   "main": "out/main/index.js",
   "author": "",
@@ -9,6 +9,7 @@
     "dev": "electron-vite dev",
     "build": "npm run typecheck && electron-vite build",
     "typecheck": "tsc --noEmit -p tsconfig.json",
+    "bench:db": "node tests/run-db-benchmark.cjs",
     "test": "vitest run --dir tests",
     "rebuild:native": "electron-builder install-app-deps"
   },
