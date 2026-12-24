@@ -34,22 +34,61 @@ const TRASH_METADATA_FILE = '.trash-info.json';
 export class ProjectService {
   constructor(private readonly keepActive = false) {}
 
+  private summaries = new Map<string, { stamp: string; summary: ProjectSummary }>();
+  private expiry?: ReturnType<typeof setTimeout>;
+  clearSummaries() {
+    clearTimeout(this.expiry);
+    this.summaries.clear();
+  }
+
   list(): ProjectSummary[] {
     ensureDataRoot();
     const projects: ProjectSummary[] = [];
+    const previous = this.summaries;
+    this.summaries = new Map();
+    clearTimeout(this.expiry);
+    let budget = 2_000_000;
     for (const record of readProjectIndex()) {
       const { id, projectPath } = record;
       try {
         const file = path.join(projectPath, 'project.db');
         if (!fs.existsSync(file) || fs.statSync(file).size === 0) throw new Error('作品数据库缺失或为空');
-        projects.push(withProjectDatabase(projectPath, db => this.readSummary(db, id, projectPath)));
+        const stamp = summaryStamp(file);
+        const cached = previous.get(projectPath);
+        const summary =
+          stamp && cached?.stamp === stamp && cached.summary.id === id
+            ? cached.summary
+            : withProjectDatabase(projectPath, (db) => this.readSummary(db, id, projectPath));
+        projects.push({ ...summary });
+        if (stamp && this.summaries.size < 128 && budget > 0) {
+          const after = summaryStamp(file);
+          const cost =
+            256 +
+            summary.name.length +
+            summary.description.length +
+            (summary.coverImage?.length ?? 0) +
+            (summary.author?.length ?? 0);
+          if (after === stamp && cost <= budget) {
+            this.summaries.set(projectPath, { stamp: after, summary });
+            budget -= cost;
+          }
+        }
       } catch (error) {
         // Keep this record visible to the recovery center without hiding unrelated books.
-        projects.push({ ...record, name: '异常作品 ' + id.slice(0, 6), author: '', description: '',
-          volumeCount: 0, chapterCount: 0, totalWordCount: 0, storageError: String(error) });
+        projects.push({
+          ...record,
+          name: '异常作品 ' + id.slice(0, 6),
+          author: '',
+          description: '',
+          volumeCount: 0,
+          chapterCount: 0,
+          totalWordCount: 0,
+          storageError: String(error)
+        });
       }
     }
 
+    if (this.summaries.size) this.expiry = setTimeout(() => this.clearSummaries(), 60000).unref();
     return projects.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
 
@@ -463,4 +502,11 @@ function normalizeCoverImage(value: unknown): string | null {
 
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : null;
+}
+
+function summaryStamp(file: string) {
+  if (fs.existsSync(file + '-wal') || fs.existsSync(file + '-journal')) return;
+  const stat = fs.lstatSync(file, { bigint: true });
+  if (!stat.isFile()) return;
+  return [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(':');
 }

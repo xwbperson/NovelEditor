@@ -1,4 +1,5 @@
-import { useMemo, createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import {useRevisionRefresh} from '../workbench/useRevisionRefresh';
+import { useMemo, createContext, useCallback, useContext, useRef, useState } from 'react';
 import { App } from 'antd';
 import type { Editor } from '@tiptap/core';
 import type { Operation, Studio } from '@shared/types/studio';
@@ -37,7 +38,7 @@ export function useStudioController(projectId: string | undefined, view: string,
         message.error(e.message);
       });
   }, [run, projectId, message]);
-  useEffect(refresh, [refresh, view, directoryKey]);
+  useRevisionRefresh(projectId, view, directoryKey, refresh, !!error);
   const volumes = useWorkshopStore((s) => s.volumes);
   const chapters = useMemo(
     () =>

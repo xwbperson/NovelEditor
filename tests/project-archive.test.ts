@@ -1,3 +1,4 @@
+import { writeExport } from '../src/main/services/exportJob';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -177,8 +178,8 @@ describe.runIf(Boolean(process.versions.electron))('project archive v2', () => {
     ).toBe('cover-file');
   });
 
-  it('exports a standalone UTF-8 TXT containing only volumes, chapters, and正文', () => {
-    const exportResult = new ProjectExportService(
+  it('exports a standalone UTF-8 TXT containing only volumes, chapters, and正文', async () => {
+    const exportResult = await new ProjectExportService(
       createProjectService(sourceProjectPath) as never
     ).exportFullText(sourceProjectId);
     const content = fs.readFileSync(exportResult.filePath, 'utf8');
@@ -192,6 +193,61 @@ describe.runIf(Boolean(process.versions.electron))('project archive v2', () => {
     expect(content).not.toContain('无名');
     expect(content).not.toContain('少年从边城进入宗门');
     expect(content).not.toContain('神秘玉佩');
+  });
+
+  it('uses the same snapshot for readable chapters, streamed JSON and the archived database', async () => {
+    const exporter = new ProjectExportService(createProjectService(sourceProjectPath) as never, async (job) => {
+      const db = new Database(path.join(sourceProjectPath, 'project.db'));
+      try {
+        db.prepare("UPDATE chapters SET content_text='快照后追加' WHERE id='chapter-1'").run();
+      } finally {
+        db.close();
+      }
+      return writeExport(job);
+    });
+    const result = await exporter.exportProject(sourceProjectId);
+    const archive = await Open.file(result.filePath);
+    const bytes = (name: string) => archive.files.find((entry) => entry.path === name)!.buffer();
+    const body = (await bytes('正文/全书.txt')).toString();
+    expect(body).toContain('长夜将至。');
+    expect(body).not.toContain('快照后追加');
+    const full = JSON.parse((await bytes('数据/全部数据.json')).toString());
+    expect(full.chapters).toEqual(JSON.parse((await bytes('数据/数据表/chapters.json')).toString()));
+    expect(full.chapters[0].content_text).toBe('长夜将至。');
+    expect(full).not.toHaveProperty('chapter_drafts');
+    expect(JSON.parse((await bytes('数据/关联信息.json')).toString())).toHaveProperty('chapterCharacters');
+    const restored = path.join(temporaryRoot, 'restored.db');
+    fs.writeFileSync(restored, await bytes(PROJECT_DATABASE_ENTRY_PATH));
+    const db = new Database(restored);
+    try {
+      expect(db.prepare("SELECT content_text FROM chapters WHERE id='chapter-1'").pluck().get()).toBe(
+        full.chapters[0].content_text
+      );
+    } finally {
+      db.close();
+    }
+  });
+  it('removes failed output, serializes jobs and accepts a retry', async () => {
+    let attempts = 0;
+    const exporter = new ProjectExportService(createProjectService(sourceProjectPath) as never, async (job) => {
+      if (++attempts === 1) {
+        fs.writeFileSync(job.filePath, 'partial');
+        throw new Error('模拟输出失败');
+      }
+      return writeExport(job);
+    });
+    const first = exporter.exportProject(sourceProjectId);
+    const next = exporter.exportFullText(sourceProjectId);
+    expect(exporter.busy).toBe(true);
+    await expect(first).rejects.toThrow('模拟输出失败');
+    expect(fs.existsSync((await next).filePath)).toBe(true);
+    await exporter.idle();
+    expect(exporter.busy).toBe(false);
+    expect(
+      fs
+        .readdirSync(testState.backupRoot)
+        .filter((file) => file.endsWith('.zip') || file.startsWith('.novel-workshop-'))
+    ).toEqual([]);
   });
 
   it('keeps importing legacy version 1 project archives', async () => {

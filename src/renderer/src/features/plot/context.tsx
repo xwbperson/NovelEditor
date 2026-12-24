@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import {useRevisionRefresh} from '../workbench/useRevisionRefresh';
+import { createContext, useCallback, useContext, useRef, useState } from 'react';
 import { App } from 'antd';
 import type { IdeaSource } from '@shared/types/creation';
 import { blankPlot, type Plot, type PlotAction, type Ref } from '@shared/types/plot';
@@ -32,7 +33,7 @@ export function usePlotController(
   const refresh = useCallback(() => {
     if (projectId) void run({ op: 'read' }).catch((e) => setError(e.message));
   }, [run, projectId]);
-  useEffect(refresh, [refresh, view, directoryKey]);
+  useRevisionRefresh(projectId, view, directoryKey, refresh, !!error);
   const attempt = async (fn: () => Promise<unknown>) => {
     try {
       await fn();

@@ -114,11 +114,25 @@ describe.runIf(Boolean(process.versions.electron))('workspace and SQLite', () =>
     expect(fs.existsSync(legacyFile)).toBe(false);
     fs.writeFileSync(legacyFile, 'preserve unchanged');
     const exporter = new ProjectExportService(books);
-    expect(exporter.exportFullText(id).filePath).toContain(initial.defaultBackupExportRoot);
+    expect((await exporter.exportFullText(id)).filePath).toContain(initial.defaultBackupExportRoot);
     const backup = await new AutoBackupService(exporter).run(id, 'dailyFirstSave');
     expect(backup.filePath).toContain(initial.defaultAutoBackupRoot);
     expect(projectRevision(first.project.projectPath)).toBeDefined();
     releaseProjectDatabase();
+    const read = vi.spyOn(books as unknown as { readSummary: () => unknown }, 'readSummary');
+    books.list();
+    books.list();
+    expect(read).toHaveBeenCalledTimes(1);
+    const writer = new Database(path.join(first.project.projectPath, 'project.db'));
+    try {
+      writer.pragma('journal_mode = WAL');
+      writer.prepare('UPDATE projects SET name=?').run('变更');
+      expect(books.list()[0]?.name).toBe('变更');
+    } finally {
+      writer.close();
+      read.mockRestore();
+      books.clearSummaries();
+    }
     const other = manager.change(path.join(tmp, '复制'), 'copy');
     expect(books.open(id).volumes.map(v => v.chapters?.length)).toEqual([1, 1]);
     expect(books.list()[0]?.projectPath).toBe(path.join(other.projectRoot, id));

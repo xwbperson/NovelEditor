@@ -52,10 +52,13 @@ export function locateIdea(editor: Editor, source: IdeaSource) {
     const from = location.position - source.offset;
     const preview = { from, to: from + source.quote.length };
     showMatches(editor, { preview }, false);
-    window.setTimeout(() => {
+    const cancel=()=>window.clearTimeout(timer);
+    const timer=window.setTimeout(() => {
+      editor.off('destroy',cancel);
       if (!editor.isDestroyed && manuscriptState(editor).preview === preview)
         showMatches(editor, { preview: undefined }, false);
     }, 2400);
+    editor.on('destroy',cancel);
   }
   editor.view.focus();
   return location.exact;

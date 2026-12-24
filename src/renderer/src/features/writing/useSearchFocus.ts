@@ -67,7 +67,10 @@ export function useSearchFocus(view: WorkspaceView) {
   const pending = useRef<Request>();
   const frame = useRef<number>();
   const observer = useRef<MutationObserver>();
+  const cleanup = useRef<() => void>();
   const stop = useCallback(() => {
+    cleanup.current?.();
+    cleanup.current = undefined;
     pending.current = undefined;
     if (frame.current !== undefined) cancelAnimationFrame(frame.current);
     frame.current = undefined;
@@ -113,12 +116,14 @@ export function useSearchFocus(view: WorkspaceView) {
     window.addEventListener('keydown', stop, true);
     window.addEventListener('pointerdown', stop, true);
     window.addEventListener('wheel', stop, true);
-    return () => {
+    const timeout = window.setTimeout(stop, 15000);
+    cleanup.current = () => {
+      window.clearTimeout(timeout);
       window.removeEventListener('keydown', stop, true);
       window.removeEventListener('pointerdown', stop, true);
       window.removeEventListener('wheel', stop, true);
-      stop();
     };
+    return stop;
   }, [view, stop]);
   return {
     ready,

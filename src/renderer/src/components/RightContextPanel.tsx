@@ -8,7 +8,7 @@ import { BindOccurrence } from '../features/plot/PlotExtras';
 import { PlotLinks } from '../features/plot/PlotLinks';
 import { ChapterIdeas } from '../features/creation/ChapterIdeas';
 import { useSectionSave } from '../features/writing/useSectionSave';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useRef } from 'react';
 import { App, Button, Empty, Input, Select, Space, Spin, Tag, Typography } from 'antd';
 import { BulbOutlined, DeleteOutlined, PlusOutlined, ReloadOutlined, SaveOutlined } from '@ant-design/icons';
 import type {
@@ -36,14 +36,6 @@ type RightContextPanelProps = {
   onOpenTimeline: (eventId: string) => void;
   onOpenForeshadowing: (foreshadowingId: string) => void;
   volumes: VolumeSummary[];
-};
-
-type ContextData = {
-  context: ChapterContext;
-  characters: CharacterProfile[];
-  outlineNodes: OutlineNode[];
-  timelineEvents: TimelineEvent[];
-  foreshadowings: Foreshadowing[];
 };
 
 type ChapterOption = {
@@ -92,22 +84,8 @@ function unwrap<T>(result: ApiResult<T>): T {
   return result.data;
 }
 
-async function fetchContextData(projectId: string, chapterId: string): Promise<ContextData> {
-  const [contextResult, charactersResult, outlineResult, timelineResult, foreshadowingResult] = await Promise.all([
-    window.novelWorkshop.context.get({ projectId, chapterId }),
-    window.novelWorkshop.character.list(projectId),
-    window.novelWorkshop.outline.list(projectId),
-    window.novelWorkshop.timeline.list(projectId),
-    window.novelWorkshop.foreshadowing.list(projectId)
-  ]);
-
-  return {
-    context: unwrap(contextResult),
-    characters: unwrap(charactersResult),
-    outlineNodes: unwrap(outlineResult),
-    timelineEvents: unwrap(timelineResult),
-    foreshadowings: unwrap(foreshadowingResult)
-  };
+async function fetchContextData(projectId: string, chapterId: string) {
+  return unwrap(await window.novelWorkshop.context.get({ projectId, chapterId }));
 }
 
 function sameIdSet(left: string[], right: string[]): boolean {
@@ -154,16 +132,12 @@ export function RightContextPanel({
   const [newForeshadowingNote, setNewForeshadowingNote] = useState('');
   const [savingForeshadowingId, setSavingForeshadowingId] = useState<string>();
 
-  const applyData = (data: ContextData): void => {
-    setContext(data.context);
-    setCharacters(data.characters);
-    setOutlineNodes(data.outlineNodes);
-    setTimelineEvents(data.timelineEvents);
-    setForeshadowings(data.foreshadowings);
-    setNote(data.context.note);
-    setSelectedCharacterIds(data.context.characters.map((character) => character.id));
-    setSelectedOutlineNodeIds(data.context.outlineNodes.map((node) => node.id));
-    setSelectedTimelineEventIds(data.context.timelineEvents.map((event) => event.id));
+  const applyData = (context: ChapterContext): void => {
+    setContext(context);
+    setNote(context.note);
+    setSelectedCharacterIds(context.characters.map((character) => character.id));
+    setSelectedOutlineNodeIds(context.outlineNodes.map((node) => node.id));
+    setSelectedTimelineEventIds(context.timelineEvents.map((event) => event.id));
     setSelectedForeshadowingId(undefined);
     setOccurrenceRole('develop');
     setOccurrenceNote('');
@@ -172,7 +146,50 @@ export function RightContextPanel({
     setNewForeshadowingNote('');
   };
 
+  const fetched = useRef(new Set<number>());
+  const [refreshLists, setRefreshLists] = useState(0);
+  const [listsReady, setListsReady] = useState(0);
+  useEffect(() => {
+    if (loading || panel < 1 || panel > 3) return;
+    if (fetched.current.has(panel)) {
+      setListsReady(panel);
+      return;
+    }
+    let active = true;
+    const api = window.novelWorkshop;
+    const fetchLists = async () => {
+      if (panel === 1) {
+        const [outline, timeline] = await Promise.all([api.outline.list(projectId), api.timeline.list(projectId)]);
+        if (!active) return;
+        setOutlineNodes(unwrap(outline));
+        setTimelineEvents(unwrap(timeline));
+      } else if (panel === 2) {
+        const result = await api.character.list(projectId);
+        if (!active) return;
+        setCharacters(unwrap(result));
+      } else {
+        const result = await api.foreshadowing.list(projectId);
+        if (!active) return;
+        setForeshadowings(unwrap(result));
+      }
+      fetched.current.add(panel);
+      setListsReady(panel);
+    };
+    void fetchLists().catch((error) => {
+      if (active) {
+        setListsReady(-panel);
+        message.error(error.message);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [loading, panel, projectId, chapterId, refreshLists, message]);
+
   const load = async (): Promise<void> => {
+    fetched.current.clear();
+    setListsReady(0);
+    setRefreshLists((n) => n + 1);
     setLoading(true);
     try {
       applyData(await fetchContextData(projectId, chapterId));
@@ -457,7 +474,16 @@ export function RightContextPanel({
         </div>
       ) : (
         <div className="context-panel-body">
-          <div className="panel-items" hidden={panel !== 1}>
+          {panel >= 1 && panel <= 3 && listsReady !== panel && (
+            <div className="context-loading">
+              {listsReady === -panel ? (
+                <Button onClick={() => setRefreshLists((n) => n + 1)}>重新读取资料</Button>
+              ) : (
+                <Spin />
+              )}
+            </div>
+          )}
+          <div className="panel-items" hidden={panel !== 1 || listsReady !== 1}>
             <ChapterPlot id={chapterId} />
           </div>
           <div className="panel-items" hidden={panel !== 0}>
@@ -511,7 +537,10 @@ export function RightContextPanel({
               />
             )}
           </div>
-          <section hidden={panel !== 3} className="context-section context-foreshadowing-section">
+          <section
+            hidden={panel !== 3 || listsReady !== 3}
+            className="context-section context-foreshadowing-section"
+          >
             <div className="context-section-head">
               <Space size={6}>
                 <BulbOutlined />
@@ -662,7 +691,7 @@ export function RightContextPanel({
             </div>
           </section>
 
-          <section hidden={panel !== 1 && panel !== 2} className="context-section">
+          <section hidden={(panel !== 1 && panel !== 2) || listsReady !== panel} className="context-section">
             <div className="context-section-head">
               <Typography.Text strong>关联资料</Typography.Text>
               <small>{links.text}</small>
@@ -761,7 +790,7 @@ export function RightContextPanel({
               </div>
             ) : null}
 
-            {characters.length + outlineNodes.length + timelineEvents.length === 0 ? (
+            {(panel === 2 ? characters.length : outlineNodes.length + timelineEvents.length) === 0 ? (
               <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="先在大纲、角色、时间线里建立资料" />
             ) : null}
           </section>

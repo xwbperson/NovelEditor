@@ -43,6 +43,11 @@ function stamp(directory: string) {
 
 export class SearchService {
   private snapshot?: Snapshot;
+  private expiry?: ReturnType<typeof setTimeout>;
+  clearCache() {
+    clearTimeout(this.expiry);
+    this.snapshot = undefined;
+  }
   constructor(private readonly projectService: ProjectService) {}
 
   page(input: SearchInput & { page: number }) {
@@ -96,7 +101,7 @@ export class SearchService {
           }
         });
     } else {
-      this.snapshot = undefined;
+      this.clearCache();
       const chapters: Summary[] = [];
       let chapterTotal = 0,
         bodyHits = 0,
@@ -123,7 +128,11 @@ export class SearchService {
         chapterTotal,
         bodyHits
       };
-      if (version && (!before?.startsWith('session:') || before === version) && budget > 0) this.snapshot = cached;
+      if (version && (!before?.startsWith('session:') || before === version) && budget > 0) {
+        this.snapshot = cached;
+        this.expiry = setTimeout(() => this.clearCache(), 60000);
+        this.expiry.unref();
+      }
     }
     const offset = Math.max(0, start - cached.chapterTotal);
     items.push(...cached.others.slice(offset, offset + SEARCH_PAGE_SIZE - items.length));

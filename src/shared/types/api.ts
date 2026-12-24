@@ -439,6 +439,7 @@ export type NovelWorkshopApi = {
     run: (input: RunAutoBackupInput) => Promise<ApiResult<AutoBackupResult>>;
   };
   project: {
+    revision: (id: string) => Promise<ApiResult<string | null>>;
     release: () => Promise<ApiResult<boolean>>;
     list: () => Promise<ApiResult<ProjectSummary[]>>;
     create: (input: CreateProjectInput) => Promise<ApiResult<ProjectOpenResult>>;

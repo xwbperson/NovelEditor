@@ -1,4 +1,5 @@
-import { releaseProjectDatabase } from '../db/connection';
+import { runExport } from '../services/runExport';
+import { projectRevision, releaseProjectDatabase } from '../db/connection';
 import {validate} from './validate';
 import {protectionHandlers} from './protection';
 import { StudioService } from '../services/StudioService';
@@ -53,9 +54,11 @@ export type IpcRuntime = {
   backupLastActiveProjectOnClose: () => Promise<void>;
 };
 
+let waitForExports = async () => {};
 export function registerIpcHandlers(): IpcRuntime {
   const projectService = new ProjectService(true);
-  const projectExportService = new ProjectExportService(projectService);
+  const projectExportService = new ProjectExportService(projectService, runExport);
+  waitForExports = () => projectExportService.idle();
   const autoBackupService = new AutoBackupService(projectExportService);
   const projectImportService = new ProjectImportService(projectService);
   const plot = new PlotService(projectService);
@@ -103,14 +106,18 @@ export function registerIpcHandlers(): IpcRuntime {
   const flushPreferences = registerPreferences();
   const ensureIdle=()=>{
     flushPreferences();
-    if(pendingOperations>1||autoBackupService.busy)throw new Error('正在处理其他任务，请稍后再操作工作区');
+    if (pendingOperations > 1 || autoBackupService.busy || projectExportService.busy)
+      throw new Error('正在处理其他任务，请稍后再操作工作区');
+    searchService.clearCache();
+    projectService.clearSummaries();
     releaseProjectDatabase();
   };
   for(const [key,action] of Object.entries(protectionHandlers(projectService,ensureIdle))){
     handle('protection:'+key,input=>action(input as never) as unknown)
   }
 
-  handle('project:release', () => { releaseProjectDatabase(); return true; });
+  handle('project:revision', id => projectRevision(projectService.getProjectPathOrThrow(id as string)) ?? null);
+  handle('project:release', () => { searchService.clearCache(); releaseProjectDatabase(); return true; });
   handle('project:list', () => projectService.list());
   handle('project:create', (input) => {
     const result = projectService.create(input as never);
@@ -125,6 +132,7 @@ export function registerIpcHandlers(): IpcRuntime {
   });
   handle('project:update', (input) => projectService.update(input as never));
   handle('project:delete', (projectId) => {
+    if (projectExportService.busy) throw new Error('正在导出或备份，请完成后再删除作品');
     const id = projectId as string;
     const result = projectService.delete(id);
     if (lastActiveProjectId === id) {
@@ -312,6 +320,7 @@ export function registerIpcHandlers(): IpcRuntime {
 
   return {
     backupLastActiveProjectOnClose: async () => {
+      await projectExportService.idle();
       if (!lastActiveProjectId) {
         return;
       }
@@ -358,7 +367,8 @@ export function registerLifecycleHandlers(
     closePending = false;
     quitRequested = false;
   });
-  ipcMain.handle('app:closeReady', () => {
+  ipcMain.handle('app:closeReady', async () => {
+    await waitForExports();
     if (closePending) closeCoordinator.complete();
   });
   ipcMain.handle('app:closeWorking', () => {

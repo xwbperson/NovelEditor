@@ -154,6 +154,7 @@ const api: NovelWorkshopApi = {
     run: (input: RunAutoBackupInput) => invoke<AutoBackupResult>('autoBackup:run', input)
   },
   project: {
+    revision: id => invoke<string | null>('project:revision', id),
     release: () => invoke<boolean>('project:release'),
     list: () => invoke<ProjectSummary[]>('project:list'),
     create: (input: CreateProjectInput) => invoke<ProjectOpenResult>('project:create', input),

@@ -5,6 +5,12 @@ import { buildContracts } from './src/main/ipc/buildContracts';
 
 export default defineConfig({
   main: {
+    build: {
+      rollupOptions: {
+        input: { index: resolve('src/main/index.ts'), exportWorker: resolve('src/main/exportWorker.ts') },
+        output: { entryFileNames: '[name].js' }
+      }
+    },
     define: { __IPC_INPUTS__: JSON.stringify(buildContracts()) },
     plugins: [externalizeDepsPlugin()]
   },
