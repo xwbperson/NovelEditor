@@ -30,7 +30,7 @@ import { SplitChapter, type SplitPreview } from '../features/writing/SplitChapte
 import { splitChapter } from '@shared/utils/splitChapter';
 import { useWorkshopStore } from '../stores/workshopStore';
 import { App, Button, Dropdown, Empty, Tooltip } from 'antd';
-import { EditorContent, useEditor } from '@tiptap/react';
+import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Underline from '@tiptap/extension-underline';
 import type { ChapterDetail } from '@shared/types/domain';
@@ -52,7 +52,7 @@ export type ChapterEditorHandle = {
 type ChapterEditorProps = {
   chapter?: ChapterDetail;
   onOpenTextReplace: (values: FindValues) => void;
-  onDirty: (contentJson: unknown, wordCount: number, activity: Activity) => void;
+  onDirty: (content: import('@tiptap/pm/model').Node, wordCount: number, activity: Activity) => void;
   onIdea: () => void;
   canSplit: boolean;
   saveNow: () => Promise<void>;
@@ -95,6 +95,7 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
     };
     useLayoutEffect(() => cancelCenter, []);
     const editor = useEditor({
+      shouldRerenderOnTransaction: false,
       extensions: [
         StarterKit.configure({ history: { newGroupDelay: 750 }, heading: { levels: [1, 2, 3, 4] } }),
         Underline,
@@ -172,9 +173,9 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
           warned.current = true;
           message.warning('正在修改定稿章节，可在本章计划中改为修订中');
         }
-        const json = active.getJSON();
+        const doc = active.state.doc;
         const now = performance.now();
-        onDirty(json, countDocument(active.state.doc), measureEdit(transaction, last.current, now));
+        onDirty(doc, countDocument(doc), measureEdit(transaction, last.current, now));
         last.current = now;
         if (active.isFocused && !active.view.composing && active.state.selection.empty) centerLine(active.view);
       }
@@ -238,7 +239,25 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
       }
     }));
 
-    if (!chapter || !editor) {
+    const controls = useEditorState({
+      editor,
+      selector: ({ editor: ed }) => {
+        if (!ed) return null;
+        const { selection, doc } = ed.state;
+        return {
+          position: selection.empty
+            ? '第 ' + (selection.$head.index(0) + 1) + ' / ' + doc.childCount + ' 段'
+            : '已选 ' + countWritingCharacters(doc.textBetween(selection.from, selection.to)) + ' 字',
+          undo: ed.can().undo(),
+          redo: ed.can().redo(),
+          bold: ed.isActive('bold'),
+          italic: ed.isActive('italic'),
+          underline: ed.isActive('underline'),
+          strike: ed.isActive('strike')
+        };
+      }
+    });
+    if (!chapter || !editor || !controls) {
       return (
         <div className="editor-empty">
           <Empty description="创建或选择一个章节后开始写作" />
@@ -246,8 +265,6 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
       );
     }
 
-    const { selection, doc } = editor.state;
-    const selected = selection.empty ? 0 : countWritingCharacters(doc.textBetween(selection.from, selection.to));
     const button = (
       label: string,
       icon: React.ReactNode,
@@ -270,6 +287,7 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
     );
     const chain = () => editor.chain().focus();
     const previewSplit = async () => {
+      const { selection, doc } = editor.state;
       const { $head, empty } = selection;
       if (!empty || $head.depth !== 1) {
         message.info('请将光标放在普通段落或标题中，并取消文字选择');
@@ -357,30 +375,20 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
         {cleanup && <Cleanup editor={editor} close={() => setCleanup(false)} />}
         {preview && <SplitChapter preview={preview} close={() => setPreview(undefined)} />}
         <div ref={toolbar} className="editor-toolbar" role="toolbar" aria-label="正文工具">
-          {button('撤销 Ctrl+Z', <UndoOutlined />, () => chain().undo().run(), undefined, !editor.can().undo())}
-          {button('重做 Ctrl+Y', <RedoOutlined />, () => chain().redo().run(), undefined, !editor.can().redo())}
+          {button('撤销 Ctrl+Z', <UndoOutlined />, () => chain().undo().run(), undefined, !controls.undo)}
+          {button('重做 Ctrl+Y', <RedoOutlined />, () => chain().redo().run(), undefined, !controls.redo)}
           <i />
-          {button('加粗 Ctrl+B', <BoldOutlined />, () => chain().toggleBold().run(), editor.isActive('bold'))}
+          {button('加粗 Ctrl+B', <BoldOutlined />, () => chain().toggleBold().run(), controls.bold)}
           {!compact && (
             <>
-              {button(
-                '斜体 Ctrl+I',
-                <ItalicOutlined />,
-                () => chain().toggleItalic().run(),
-                editor.isActive('italic')
-              )}
+              {button('斜体 Ctrl+I', <ItalicOutlined />, () => chain().toggleItalic().run(), controls.italic)}
               {button(
                 '下划线 Ctrl+U',
                 <UnderlineOutlined />,
                 () => chain().toggleUnderline().run(),
-                editor.isActive('underline')
+                controls.underline
               )}
-              {button(
-                '删除线',
-                <StrikethroughOutlined />,
-                () => chain().toggleStrike().run(),
-                editor.isActive('strike')
-              )}
+              {button('删除线', <StrikethroughOutlined />, () => chain().toggleStrike().run(), controls.strike)}
             </>
           )}
           <Dropdown trigger={['click']} menu={{ items: more }}>
@@ -418,11 +426,7 @@ export const ChapterEditor = forwardRef<ChapterEditorHandle, ChapterEditorProps>
         )}
         <EditorContent editor={editor} className="draft-scroll" />
         <div className="draft-foot">
-          <span>
-            {selection.empty
-              ? '第 ' + (selection.$head.index(0) + 1) + ' / ' + doc.childCount + ' 段'
-              : '已选 ' + selected + ' 字'}
-          </span>
+          <span>{controls.position}</span>
           {button('跳到章首 Ctrl+Home', <VerticalAlignTopOutlined />, () => chain().focus('start').run())}
           {button('跳到章末 Ctrl+End', <VerticalAlignBottomOutlined />, () => chain().focus('end').run())}
           <Button type="text" icon={<LeftOutlined />} disabled={!previous} onClick={previous} title="Alt + ↑">

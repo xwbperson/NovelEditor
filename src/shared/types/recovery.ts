@@ -22,8 +22,14 @@ export type RecoveryPreview = {
   conflict: boolean;
 };
 export type CheckResult = { label: string; ok: boolean; detail: string };
+export type DraftInput = UpdateChapterContentInput & {
+  draftId: string;
+  baseUpdatedAt: string;
+  sequence?: number;
+  patch?: { from: number; remove: number };
+};
 export type RecoveryApi = {
-  draft: (input: UpdateChapterContentInput & { draftId: string; baseUpdatedAt: string }) => Promise<ApiResult<boolean>>;
+  draft: (input: DraftInput) => Promise<ApiResult<boolean>>;
   list: (input: { projectId: string; chapterId?: string; filesOnly?: boolean }) => Promise<ApiResult<RecoveryItem[]>>;
   preview: (input: RecoveryRef) => Promise<ApiResult<RecoveryPreview>>;
   restore: (input: RecoveryRef & { revision?: string; asCopy?: boolean }) => Promise<ApiResult<{ chapterId?: string; copy?: ProjectSummary }>>;

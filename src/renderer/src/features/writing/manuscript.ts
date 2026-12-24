@@ -1,3 +1,4 @@
+import { changedBlocks } from './blockRange';
 import { locateMark, mapAnnotations } from './annotations';
 import type { Mark } from '../../../../shared/types/studio';
 import { Extension, type Editor } from '@tiptap/core';
@@ -34,10 +35,16 @@ export function countDocument(node: Node): number {
   return count;
 }
 const blockHits = new WeakMap<Node, { query: string; caseSensitive: boolean; offsets: number[] }>();
-export function chapterMatches(doc: Node, query: string, caseSensitive: boolean): Range[] {
+export function chapterMatches(
+  doc: Node,
+  query: string,
+  caseSensitive: boolean,
+  from = 0,
+  to = doc.content.size
+): Range[] {
   const matches: Range[] = [];
   if (!query) return matches;
-  doc.descendants((block, pos) => {
+  doc.nodesBetween(from, to, (block, pos) => {
     if (!block.isTextblock) return;
     const known = blockHits.get(block);
     if (known && known.query === query && known.caseSensitive === caseSensitive) {
@@ -66,6 +73,32 @@ export function chapterMatches(doc: Node, query: string, caseSensitive: boolean)
     return false;
   });
   return matches;
+}
+
+function boundary(matches: Range[], pos: number) {
+  let low = 0,
+    high = matches.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (matches[mid]!.from < pos) low = mid + 1;
+    else high = mid;
+  }
+  return low;
+}
+
+export function updateMatches(previous: Node, doc: Node, old: Range[], query: string, caseSensitive: boolean) {
+  const { startPos, endPos, oldEndPos } = changedBlocks(doc, previous);
+  const start = boundary(old, startPos),
+    end = boundary(old, oldEndPos);
+  const changed = chapterMatches(doc, query, caseSensitive, startPos, endPos);
+  const shift = endPos - oldEndPos;
+  if (start === end && !changed.length && (shift === 0 || end === old.length)) return old;
+  const next = old.slice(0, start).concat(changed);
+  for (let i = end; i < old.length; i++) {
+    const hit = old[i]!;
+    next.push(shift ? { from: hit.from + shift, to: hit.to + shift } : hit);
+  }
+  return next;
 }
 
 function render(doc: Node, options: Options, unchangedMatches?: Range[]): State {
@@ -130,9 +163,24 @@ export const Manuscript = Extension.create({
             const options = { ...old, ...patch };
             if (tr.docChanged) options.preview = undefined;
             if (tr.docChanged && old.annotations) options.annotations = mapAnnotations(tr, old.annotations);
-            const reuse =
-              !tr.docChanged && options.query === old.query && options.caseSensitive === old.caseSensitive;
-            return render(tr.doc, options, reuse ? old.matches : undefined);
+            const sameQuery = options.query === old.query && options.caseSensitive === old.caseSensitive;
+            const matches = !sameQuery
+              ? undefined
+              : tr.docChanged && old.query
+                ? updateMatches(tr.before, tr.doc, old.matches, old.query, old.caseSensitive)
+                : old.matches;
+            if (
+              tr.docChanged &&
+              !patch &&
+              !old.spaces &&
+              !old.preview &&
+              !old.annotations?.length &&
+              matches === old.matches &&
+              (!old.matches.length ||
+                (tr.before.content.findDiffStart(tr.doc.content) ?? 0) > old.matches[old.matches.length - 1]!.to)
+            )
+              return old;
+            return render(tr.doc, options, matches);
           }
         },
         props: {

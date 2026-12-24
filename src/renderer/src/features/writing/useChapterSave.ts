@@ -1,3 +1,5 @@
+import type { Node } from '@tiptap/pm/model';
+import { DraftQueue } from './draftQueue';
 import { zeroActivity, type Activity } from '@shared/types/studio';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { App } from 'antd';
@@ -14,17 +16,42 @@ export function useChapterSave(bookId: string | undefined, chapterId: string | u
   const notify = useRef(onSaved);
   notify.current = onSaved;
   const warned = useRef(false);
-  const stats = useMemo(() => ({ total: { ...zeroActivity }, saved: { ...zeroActivity } }), [draftId]);
+  const stats = useMemo(
+    () => ({ total: { ...zeroActivity }, saved: { ...zeroActivity }, revision: 0 }),
+    [draftId]
+  );
+  const drafts = useMemo(() => {
+    if (!bookId || !chapterId) return;
+    return new DraftQueue(
+      { projectId: bookId, chapterId, draftId },
+      async (input) => {
+        const result = await window.novelWorkshop.recovery.draft(input);
+        if (!result.ok) throw new Error(result.error.message);
+        return result.data;
+      },
+      (error) => {
+        if (useWorkshopStore.getState().currentChapter?.id !== chapterId) return;
+        warned.current = true;
+        message.warning({
+          key: chapterSaveMessage,
+          content: '异常草稿未写入。' + (error instanceof Error ? error.message : '请立即保存正文')
+        });
+      }
+    );
+  }, [bookId, chapterId, draftId, message]);
   const queue = useMemo(
     () =>
-      new SaveQueue<{ content: unknown; total: Activity }>(async ({ content, total }) => {
+      new SaveQueue<{ content: Node; total: Activity; revision: number }>(async ({ content, total, revision }) => {
+        await drafts?.flush();
+        // New typing during a pending draft already staged a newer save.
+        if (revision !== stats.revision) return;
         const store = useWorkshopStore.getState();
         if (!chapterId || store.currentChapter?.id !== chapterId || store.activeProject?.id !== bookId) {
           throw new Error('当前章节已变化，无法写入其他章节');
         }
         const delta = { ...total };
         for (const k of Object.keys(delta) as (keyof Activity)[]) delta[k] -= stats.saved[k];
-        await store.saveChapter(content, draftId, delta);
+        await store.saveChapter(content.toJSON(), draftId, delta);
         stats.saved = total;
         if (warned.current) {
           message.destroy(chapterSaveMessage);
@@ -32,7 +59,7 @@ export function useChapterSave(bookId: string | undefined, chapterId: string | u
         }
         notify.current();
       }),
-    [bookId, chapterId, draftId, message]
+    [bookId, chapterId, draftId, message, drafts, stats]
   );
 
   useEffect(() => () => clearTimeout(timer.current), [queue]);
@@ -43,31 +70,12 @@ export function useChapterSave(bookId: string | undefined, chapterId: string | u
   }, [queue]);
 
   const handleDirty = useCallback(
-    (content: unknown, count: number, edits: Activity) => {
+    (content: Node, count: number, edits: Activity) => {
       for (const k of Object.keys(stats.total) as (keyof Activity)[]) stats.total[k] += edits[k];
-      queue.stage({ content, total: { ...stats.total } });
+      queue.stage({ content, total: { ...stats.total }, revision: ++stats.revision });
       const current = useWorkshopStore.getState().currentChapter;
       if (bookId && current && current.id === chapterId) {
-        // Send the draft immediately, independently of the one-second debounce on official saves.
-        void window.novelWorkshop.recovery
-          .draft({
-            projectId: bookId,
-            chapterId,
-            draftId,
-            baseUpdatedAt: current.updatedAt,
-            contentJson: content
-          })
-          .then((result) => {
-            if (!result.ok) throw new Error(result.error.message);
-          })
-          .catch((error) => {
-            if (useWorkshopStore.getState().currentChapter?.id !== chapterId) return;
-            warned.current = true;
-            message.warning({
-              key: chapterSaveMessage,
-              content: '异常草稿未写入。' + (error instanceof Error ? error.message : '请立即保存正文')
-            });
-          });
+        drafts?.stage(content, current.updatedAt);
       }
       useWorkshopStore.setState({ saveState: 'dirty', currentWordCount: count });
       clearTimeout(timer.current);
@@ -81,7 +89,7 @@ export function useChapterSave(bookId: string | undefined, chapterId: string | u
         });
       }, 1000);
     },
-    [queue, message, saveNow, bookId, chapterId, draftId]
+    [queue, message, saveNow, bookId, chapterId, drafts, stats]
   );
 
   return { saveNow, handleDirty };

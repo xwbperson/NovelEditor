@@ -1,3 +1,4 @@
+import { useEditorState } from '@tiptap/react';
 import { useLayoutEffect, useRef } from 'react';
 import type { Editor } from '@tiptap/core';
 import { App, Button, Input, type InputRef } from 'antd';
@@ -23,8 +24,13 @@ export function FindBar({
   const { message } = App.useApp();
   const input = useRef<InputRef>(null);
   const { query, replacement, caseSensitive, expanded, request } = value;
-  const { matches, index } = manuscriptState(editor);
-  const total = matches.length;
+  const { index, total } = useEditorState({
+    editor,
+    selector: ({ editor: ed }) => {
+      const state = manuscriptState(ed);
+      return { index: state.index, total: state.matches.length };
+    }
+  });
   useLayoutEffect(() => {
     input.current?.focus({ cursor: 'all' });
   }, [request]);

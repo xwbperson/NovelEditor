@@ -1,3 +1,4 @@
+import { DraftSnapshot } from './draftSnapshot';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
@@ -90,6 +91,7 @@ async function belongsTo(file: string, projectId: string): Promise<boolean> {
 }
 
 export class RecoveryService {
+  private readonly drafts = new WeakMap<Database.Database, DraftSnapshot>();
   constructor(
     private readonly projects: ProjectService,
     private readonly importer: ProjectImportService
@@ -98,19 +100,24 @@ export class RecoveryService {
   draft(input: Draft): boolean {
     const { projectId, chapterId, draftId, baseUpdatedAt } = input;
     if (!draftId || !baseUpdatedAt) throw new Error('缺少草稿标识');
-    const content = checkedContent(input.contentJson);
     return withProjectDatabase(this.projects.getProjectPathOrThrow(projectId), (db) => {
-      const updated = db
-        .prepare(
-          `INSERT INTO chapter_drafts (id,chapter_id,content_json,word_count,created_at,base_updated_at)
+      let buffer = this.drafts.get(db);
+      if (!buffer) {
+        buffer = new DraftSnapshot();
+        this.drafts.set(db, buffer);
+      }
+      return buffer.write(input, (json, words) => {
+        const updated = db
+          .prepare(
+            `INSERT INTO chapter_drafts (id,chapter_id,content_json,word_count,created_at,base_updated_at)
         SELECT ?,id,?,?,?,? FROM chapters WHERE id=? AND project_id=?
         ON CONFLICT(id) DO UPDATE SET content_json=excluded.content_json, word_count=excluded.word_count,
         created_at=excluded.created_at,base_updated_at=excluded.base_updated_at
         WHERE chapter_drafts.chapter_id=excluded.chapter_id`
-        )
-        .run(draftId, content.json, content.words, new Date().toISOString(), baseUpdatedAt, chapterId, projectId);
-      if (!updated.changes) throw new Error('无法匹配草稿与章节');
-      return true;
+          )
+          .run(draftId, json, words, new Date().toISOString(), baseUpdatedAt, chapterId, projectId);
+        if (!updated.changes) throw new Error('无法匹配草稿与章节');
+      });
     });
   }
 
