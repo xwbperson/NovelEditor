@@ -4,10 +4,8 @@ import { ProjectListPage } from './pages/ProjectListPage';
 import { useWorkshopStore } from './stores/workshopStore';
 
 const BookEditorPage = lazy(() => import('./pages/BookEditorPage').then(page => ({ default: page.BookEditorPage })));
-const CultivationLibraryPage = lazy(() => import('./pages/CultivationLibraryPage').then(page => ({ default: page.CultivationLibraryPage })));
 
 export default function App(): JSX.Element {
-  const tool = new URLSearchParams(window.location.search).get('tool');
   const activeProject = useWorkshopStore((state) => state.activeProject);
   const loading = useWorkshopStore((state) => state.loading);
   const errorMessage = useWorkshopStore((state) => state.errorMessage);
@@ -15,19 +13,8 @@ export default function App(): JSX.Element {
   const loadProjects = useWorkshopStore((state) => state.loadProjects);
 
   useEffect(() => {
-    if (tool === 'cultivation') {
-      return;
-    }
     void loadProjects();
-  }, [loadProjects, tool]);
-
-  if (tool === 'cultivation') {
-    return (
-      <div className="app-root">
-        <Suspense fallback={<Spin fullscreen />}><CultivationLibraryPage /></Suspense>
-      </div>
-    );
-  }
+  }, [loadProjects]);
 
   return (
     <div className="app-root">

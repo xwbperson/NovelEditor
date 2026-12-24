@@ -38,7 +38,6 @@
   --nw-danger-bg-hover: color-mix(in srgb, var(--danger) 19%, transparent);
   --nw-scroll-thumb: color-mix(in srgb, var(--ink) 21%, transparent);
   --nw-shell-glow: none;
-  --nw-cultivation-glow: none;
   --nw-editor-gradient: none;
   --nw-success: var(--success);
   --nw-danger: var(--danger);

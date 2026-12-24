@@ -46,7 +46,7 @@ export function validate(channel: string, input: unknown, rules = __IPC_INPUTS__
     throw new DomainError('INVALID_INPUT', '提交的数据格式不正确，请检查输入后重试。', { channel });
   };
   if (!rule || !matches(rule, input)) invalid();
-  if (typeof input === 'string' && !channel.startsWith('cultivation:') && !validProjectId(input)) invalid();
+  if (typeof input === 'string' && !validProjectId(input)) invalid();
   if (!input || typeof input !== 'object') return;
   const data = input as Record<string, unknown>;
   if (data.projectId != null && !validProjectId(data.projectId)) invalid();

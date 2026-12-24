@@ -248,7 +248,7 @@ export function SettingsDialog({ onClose, onTool, hasBooks, draftCount }: Settin
                     </Button>
                   </div>
                   <Typography.Paragraph className="settings-help" type="secondary">
-                    每个工作区独立保存作品、功法库、设置和回收站。选择空目录可复制当前数据或从空书架开始。
+                    每个工作区独立保存作品、灵感收件箱、设置和回收站。选择空目录可复制当前数据或从空书架开始。
                   </Typography.Paragraph>
                   {settings && (
                     <div className="workspace-locations">
@@ -276,7 +276,7 @@ export function SettingsDialog({ onClose, onTool, hasBooks, draftCount }: Settin
                     </Button>
                   </div>
                   <Typography.Paragraph className="settings-help" type="secondary">
-                    全文 TXT、完整项目 ZIP 和功法库备份将保存到此目录。
+                    全文 TXT 和完整项目 ZIP将保存到此目录。
                   </Typography.Paragraph>
                   {settings && settings.backupExportRoot !== settings.defaultBackupExportRoot ? (
                     <Button size="small" onClick={() => void resetBackupExportRoot()}>

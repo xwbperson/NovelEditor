@@ -56,7 +56,7 @@ function inventory(source: string, destination?: string, snapshot = false) {
       for (const name of fs.readdirSync(file).sort()) walk(path.join(rel, name));
       return;
     }
-    const database = /^(?:作品[\\/][^\\/]+[\\/]project|应用数据[\\/](?:ideas|global-tools))\.db$/i;
+    const database = /^(?:作品[\\/][^\\/]+[\\/]project|应用数据[\\/]ideas)\.db$/i;
     if (database.test(rel.replace(/-(?:wal|shm|journal)$/, '')) && /-(?:wal|shm|journal)$/.test(rel)) {
       if (snapshot) return;
       if (!stat.size || rel.endsWith('-shm')) return;
@@ -123,12 +123,6 @@ function describe(root: string, all: Inventory, external: string[]): WorkspaceRe
     if (parts.length === 3 && parts[0] === '作品' && parts[2] === 'project.db' && !seen.has(parts[1]!))
       throw new Error('发现未登记的作品，请先核对作品索引');
   }
-  const libraryFile = path.join(data, 'global-tools.db'),
-    library = fs.existsSync(libraryFile);
-  if (library) {
-    checkWorkspaceDatabase(libraryFile);
-    inspectDb(libraryFile, () => true);
-  }
   const ideas = path.join(data, 'ideas.db');
   const inbox = fs.existsSync(ideas)
     ? inspectDb(ideas, (db) => Number(db.prepare('SELECT count(*) FROM ideas').pluck().get()))
@@ -140,7 +134,6 @@ function describe(root: string, all: Inventory, external: string[]): WorkspaceRe
     books,
     external,
     inbox,
-    library,
     preferences,
     media: Object.keys(all).filter((k) => k.split(path.sep)[2] === 'media').length,
     files: Object.keys(all).length,
@@ -184,7 +177,7 @@ export function inspectArchive(source: string, active: string, target?: string) 
   const meta = readJson(path.join(source, manifest)) as {
     format: string;
     files: Inventory;
-    report: WorkspaceReport;
+    report: WorkspaceReport & { library?: boolean };
   };
   if (
     meta.format !== format ||
@@ -202,8 +195,13 @@ export function inspectArchive(source: string, active: string, target?: string) 
     if (JSON.stringify(files) !== JSON.stringify(meta.files))
       throw new Error('文件摘要不符，备份可能有缺失或更改');
     const report = describe(stage || data, files, meta.report.external);
-    if (JSON.stringify({ ...report, root: meta.report.root }) !== JSON.stringify(meta.report))
-      throw new Error('作品、媒体或共享资料核对不通过');
+
+    // Older v1 manifests included a presence flag. The archived file itself is still hash-checked.
+    const { library, ...expected } = meta.report;
+    const hasLegacyFile = Object.hasOwn(files, path.join('应用数据', 'global-tools.db'));
+    if ((library !== undefined && library !== hasLegacyFile) ||
+        JSON.stringify({ ...report, root: expected.root }) !== JSON.stringify(expected))
+      throw new Error('工作区内容与清单不符');
     if (stage && target) {
       const config = path.join(stage, '应用数据', 'settings.json');
       const original = readJson(config) as Record<string, unknown>;

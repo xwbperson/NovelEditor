@@ -24,7 +24,6 @@ function components(c: Colors) {
     profile: { background: c.bg, card: c.surface, accent: c.accent },
     characters: { background: c.bg, card: c.surface, accent: c.accent },
     foreshadowing: { background: c.bg, card: c.surface, accent: c.accent },
-    cultivation: { background: c.bg, card: c.surface, accent: c.accent },
     search: { background: c.bg, card: c.surface, accent: c.accent },
     outline: { background: c.bg, idea: c.muted, planned: c.accent, writing: c.warning, done: c.success, discarded: c.danger },
     timeline: { background: c.bg, main: c.accent, branch: c.violet, return: c.success, node: c.surface }

@@ -107,8 +107,6 @@ function loadWorkspace(root: string, verifyDatabases = false): AppSettings {
     seen.add(item.id);
     if (verifyDatabases) checkWorkspaceDatabase(path.join(settings.projectRoot, item.id, 'project.db'), item.id);
   }
-  const library = path.join(settings.dataRoot, 'global-tools.db');
-  if (verifyDatabases && fs.existsSync(library)) checkWorkspaceDatabase(library);
   createLayout(root);
   fs.accessSync(settings.dataRoot, fs.constants.W_OK);
   return settings;

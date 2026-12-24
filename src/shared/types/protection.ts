@@ -43,7 +43,6 @@ export type WorkspaceReport = {
   bytes: number;
   books: { name: string; chapters: number; words: number }[];
   inbox: number;
-  library: boolean;
   preferences: boolean;
   external: string[];
   media: number;

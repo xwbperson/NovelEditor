@@ -62,13 +62,6 @@ export function WorkbenchControls({ navigation, saving, layout, comparing, setPr
       message.error(result.error.message);
     }
   };
-  const openCultivationLibrary = async (): Promise<void> => {
-    const result = await window.novelWorkshop.app.openCultivationLibrary();
-    if (!result.ok) {
-      message.error(result.error.message);
-    }
-  };
-
   const pin = (focus: boolean) => (
     <Tooltip title={alwaysOnTop ? '取消置顶' : '置顶窗口'}>
       <Button
@@ -180,7 +173,6 @@ export function WorkbenchControls({ navigation, saving, layout, comparing, setPr
                   type={workspaceView === view ? 'primary' : 'text'}
                   icon={icon}
                   onClick={async () => {
-                    if (view === 'library') return openCultivationLibrary();
                     if (view === 'safety') {
                       if (await leaveWritingSafely()) setSafety('check');
                       return;

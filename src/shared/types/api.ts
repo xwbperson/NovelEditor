@@ -412,41 +412,6 @@ export type ApplyBookTextReplaceInput = PreviewBookTextReplaceInput & {
   }>;
 };
 
-export type ListCultivationMethodsInput = {
-  query?: string;
-  type?: string;
-  systemOrGrade?: string;
-  tag?: string;
-};
-
-export type CultivationMethodIdInput = {
-  methodId: string;
-};
-
-export type UpdateCultivationMethodInput = {
-  method: CultivationMethodDetail;
-};
-
-export type SaveCultivationSystemsInput = {
-  systems: CultivationSystem[];
-};
-
-export type CultivationBackupResult = {
-  fileName: string;
-  filePath: string;
-};
-
-export type CultivationImportResult = {
-  imported: boolean;
-  methodsAdded: number;
-  methodsOverwritten: number;
-  methodsSkipped: number;
-  systemsAdded: number;
-  systemsOverwritten: number;
-  systemsSkipped: number;
-  safetyBackupPath?: string;
-};
-
 export type NovelWorkshopApi = {
   protection: import('./protection').ProtectionApi;
   studio: import('./studio').StudioApi;
@@ -464,7 +429,6 @@ export type NovelWorkshopApi = {
     chooseWorkspace: (useDefault?: boolean) => Promise<ApiResult<AppSettings>>;
     chooseBackupExportRoot: () => Promise<ApiResult<AppSettings>>;
     chooseAutoBackupRoot: () => Promise<ApiResult<AppSettings>>;
-    openCultivationLibrary: () => Promise<ApiResult<{ opened: true }>>;
     windowState: () => Promise<ApiResult<WindowState>>;
     setAlwaysOnTop: (input: SetAlwaysOnTopInput) => Promise<ApiResult<WindowState>>;
     captureCurrentWindow: () => Promise<ApiResult<WindowCaptureResult>>;
@@ -555,18 +519,6 @@ export type NovelWorkshopApi = {
   stats: {
     today: (projectId: string) => Promise<ApiResult<WritingDailyStats>>;
   };
-  cultivation: {
-    meta: () => Promise<ApiResult<CultivationLibraryMeta>>;
-    list: (input?: ListCultivationMethodsInput) => Promise<ApiResult<CultivationMethodSummary[]>>;
-    create: () => Promise<ApiResult<CultivationMethodDetail>>;
-    get: (methodId: string) => Promise<ApiResult<CultivationMethodDetail>>;
-    update: (input: UpdateCultivationMethodInput) => Promise<ApiResult<CultivationMethodDetail>>;
-    delete: (methodId: string) => Promise<ApiResult<{ methodId: string }>>;
-    listSystems: () => Promise<ApiResult<CultivationSystem[]>>;
-    saveSystems: (input: SaveCultivationSystemsInput) => Promise<ApiResult<CultivationSystem[]>>;
-    backup: () => Promise<ApiResult<CultivationBackupResult>>;
-    import: () => Promise<ApiResult<CultivationImportResult>>;
-  };
 };
 
 import type {
@@ -590,10 +542,6 @@ import type {
   CharacterStatus,
   CharacterTemplateType,
   CloseBehavior,
-  CultivationLibraryMeta,
-  CultivationMethodDetail,
-  CultivationMethodSummary,
-  CultivationSystem,
   Foreshadowing,
   ForeshadowingImportance,
   ForeshadowingOccurrenceRole,
@@ -640,10 +588,6 @@ export type {
   CharacterStatus,
   CharacterTemplateType,
   CloseBehavior,
-  CultivationLibraryMeta,
-  CultivationMethodDetail,
-  CultivationMethodSummary,
-  CultivationSystem,
   Foreshadowing,
   ForeshadowingImportance,
   ForeshadowingOccurrenceRole,

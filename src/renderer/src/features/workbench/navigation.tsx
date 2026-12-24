@@ -11,12 +11,11 @@ import {
   CheckSquareOutlined,
   BarChartOutlined,
   SearchOutlined,
-  SafetyOutlined,
-  ToolOutlined
+  SafetyOutlined
 } from '@ant-design/icons';
 import type { WorkspaceView } from './layout';
 import { recordVisit, type Visit, type HistoryState } from './history';
-export const groups: [string, [WorkspaceView | 'safety' | 'library', string, React.ReactNode][]][] = [
+export const groups: [string, [WorkspaceView | 'safety', string, React.ReactNode][]][] = [
   [
     '写作',
     [
@@ -46,8 +45,7 @@ export const groups: [string, [WorkspaceView | 'safety' | 'library', string, Rea
     '工具',
     [
       ['search', '全局搜索', <SearchOutlined />],
-      ['safety', '数据安全', <SafetyOutlined />],
-      ['library', '功法大全', <ToolOutlined />]
+      ['safety', '数据安全', <SafetyOutlined />]
     ]
   ]
 ];

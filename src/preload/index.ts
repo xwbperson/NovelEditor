@@ -17,12 +17,6 @@ import type {
   CreateProjectInput,
   CreateTimelineEventInput,
   CreateVolumeInput,
-  CultivationLibraryMeta,
-  CultivationBackupResult,
-  CultivationImportResult,
-  CultivationMethodDetail,
-  CultivationMethodSummary,
-  CultivationSystem,
   DeleteCharacterInput,
   DeleteChapterInput,
   DeleteWorldviewCategoryInput,
@@ -36,7 +30,6 @@ import type {
   Foreshadowing,
   GetChapterContextInput,
   ListChaptersByVolumeInput,
-  ListCultivationMethodsInput,
   NovelWorkshopApi,
   OutlineNode,
   ProjectOpenResult,
@@ -60,7 +53,6 @@ import type {
   UpdateChapterLinksInput,
   UpdateChapterMetaInput,
   UpdateChapterNoteInput,
-  UpdateCultivationMethodInput,
   UpdateAppSettingsInput,
   UpdateBookProfileInfoInput,
   UpdateOutlineNodeInput,
@@ -152,7 +144,6 @@ const api: NovelWorkshopApi = {
     chooseWorkspace: (useDefault) => invoke<AppSettings>('app:chooseWorkspace', useDefault),
     chooseBackupExportRoot: () => invoke<AppSettings>('app:chooseBackupExportRoot'),
     chooseAutoBackupRoot: () => invoke<AppSettings>('app:chooseAutoBackupRoot'),
-    openCultivationLibrary: () => invoke<{ opened: true }>('app:openCultivationLibrary'),
     windowState: () => invoke<WindowState>('app:windowState'),
     setAlwaysOnTop: (input: SetAlwaysOnTopInput) => invoke<WindowState>('app:setAlwaysOnTop', input),
     captureCurrentWindow: () => invoke<WindowCaptureResult>('app:captureCurrentWindow')
@@ -255,18 +246,6 @@ const api: NovelWorkshopApi = {
   },
   stats: {
     today: (projectId: string) => invoke<WritingDailyStats>('stats:today', projectId)
-  },
-  cultivation: {
-    meta: () => invoke<CultivationLibraryMeta>('cultivation:meta'),
-    list: (input?: ListCultivationMethodsInput) => invoke<CultivationMethodSummary[]>('cultivation:list', input),
-    create: () => invoke<CultivationMethodDetail>('cultivation:create'),
-    get: (methodId: string) => invoke<CultivationMethodDetail>('cultivation:get', methodId),
-    update: (input: UpdateCultivationMethodInput) => invoke<CultivationMethodDetail>('cultivation:update', input),
-    delete: (methodId: string) => invoke<{ methodId: string }>('cultivation:delete', methodId),
-    listSystems: () => invoke<CultivationSystem[]>('cultivation:listSystems'),
-    saveSystems: (input) => invoke<CultivationSystem[]>('cultivation:saveSystems', input),
-    backup: () => invoke<CultivationBackupResult>('cultivation:backup'),
-    import: () => invoke<CultivationImportResult>('cultivation:import')
   }
 };
 

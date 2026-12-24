@@ -11,16 +11,12 @@ import { readAppSettings, writeAppSettings } from '../app/paths';
 import { CloseLifecycleCoordinator } from '../app/closeLifecycle';
 import { registerPreferences } from '../app/preferences';
 import { chooseWorkspace } from '../app/workspaceDialog';
-import { isCultivationWindowOpen, openCultivationLibraryWindow } from '../app/toolWindows';
 import { captureWindow } from '../app/windowCapture';
 import { ChapterService } from '../services/ChapterService';
 import { ChapterContextService } from '../services/ChapterContextService';
 import { AutoBackupService } from '../services/AutoBackupService';
 import { BookProfileService } from '../services/BookProfileService';
 import { CharacterService } from '../services/CharacterService';
-import { CultivationLibraryService } from '../services/CultivationLibraryService';
-import { CultivationBackupService } from '../services/CultivationBackupService';
-import { CultivationImportService } from '../services/CultivationImportService';
 import { ForeshadowingService } from '../services/ForeshadowingService';
 import { fail, ok } from '../services/errors';
 import { OutlineService } from '../services/OutlineService';
@@ -102,14 +98,10 @@ export function registerIpcHandlers(): IpcRuntime {
   const searchService = new SearchService(projectService);
   const textReplaceService = new TextReplaceService(projectService);
   const writingStatsService = new WritingStatsService(projectService);
-  const cultivationLibraryService = new CultivationLibraryService();
-  const cultivationBackupService = new CultivationBackupService();
-  const cultivationImportService = new CultivationImportService(cultivationBackupService);
   let lastActiveProjectId: string | undefined;
   const flushPreferences = registerPreferences();
   const ensureIdle=()=>{
     flushPreferences();
-    if(isCultivationWindowOpen())throw new Error('请保存并关闭功法大全后再操作工作区');
     if(pendingOperations>1||autoBackupService.busy)throw new Error('正在处理其他任务，请稍后再操作工作区');
   };
   for(const [key,action] of Object.entries(protectionHandlers(projectService,ensureIdle))){
@@ -233,46 +225,6 @@ export function registerIpcHandlers(): IpcRuntime {
 
   handle('stats:today', (projectId) => writingStatsService.today(projectId as string));
 
-  handle('cultivation:meta', () => cultivationLibraryService.meta());
-  handle('cultivation:list', (input) => cultivationLibraryService.list(input as never));
-  handle('cultivation:create', () => cultivationLibraryService.create());
-  handle('cultivation:get', (methodId) => cultivationLibraryService.get(methodId as string));
-  handle('cultivation:update', (input) => cultivationLibraryService.update(input as never));
-  handle('cultivation:delete', (methodId) => cultivationLibraryService.delete(methodId as string));
-  handle('cultivation:listSystems', () => cultivationLibraryService.listSystems());
-  handle('cultivation:saveSystems', (input) => cultivationLibraryService.saveSystems(input as never));
-  handle('cultivation:backup', () => cultivationBackupService.backup());
-  handle('cultivation:import', async () => {
-    const settings = readAppSettings();
-    const focusedWindow = BrowserWindow.getFocusedWindow();
-    const dialogOptions: OpenDialogOptions = {
-      title: '导入功法大全备份',
-      defaultPath: settings.backupExportRoot,
-      properties: ['openFile'],
-      filters: [
-        { name: '功法大全备份包', extensions: ['zip'] },
-        { name: '所有文件', extensions: ['*'] }
-      ]
-    };
-    const result = focusedWindow
-      ? await dialog.showOpenDialog(focusedWindow, dialogOptions)
-      : await dialog.showOpenDialog(dialogOptions);
-
-    if (result.canceled || !result.filePaths[0]) {
-      return {
-        imported: false as const,
-        methodsAdded: 0,
-        methodsOverwritten: 0,
-        methodsSkipped: 0,
-        systemsAdded: 0,
-        systemsOverwritten: 0,
-        systemsSkipped: 0
-      };
-    }
-
-    return cultivationImportService.importBackup(result.filePaths[0]);
-  });
-
   handle('app:settings', () => readAppSettings());
   handle('app:updateSettings', (input) => writeAppSettings(input as never));
   handle('app:chooseWorkspace', async (useDefault) => {
@@ -317,11 +269,6 @@ export function registerIpcHandlers(): IpcRuntime {
     }
 
     return writeAppSettings({ autoBackupRoot: result.filePaths[0] });
-  });
-
-  handle('app:openCultivationLibrary', () => {
-    openCultivationLibraryWindow();
-    return { opened: true as const };
   });
 
   ipcMain.handle('app:windowState', (event): ApiResult<{ alwaysOnTop: boolean }> => {

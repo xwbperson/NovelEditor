@@ -175,6 +175,27 @@ describe.runIf(Boolean(process.versions.electron))('恢复与清理', () => {
     formDrafts.discard(id);
     expect(JSON.parse(fs.readFileSync(copy, 'utf8')).data.content).toBe('江面');
   });
+  it('preserves legacy attachments and accepts older manifests without weakening file checks', () => {
+    const settings = readAppSettings();
+    const source = path.join(settings.dataRoot, 'global-tools.db');
+    fs.writeFileSync(source, 'legacy content');
+    const backup = path.join(tmp, 'legacy-backup');
+    const target = path.join(tmp, 'legacy-restored');
+    fs.mkdirSync(backup);
+    fs.mkdirSync(target);
+    const report = backupWorkspace(settings, backup);
+    expect(report).not.toHaveProperty('library');
+    expect(inspectArchive(backup, settings.workspaceRoot).files).toBe(report.files);
+    const manifest = path.join(backup, '工作区清单.json');
+    const meta = JSON.parse(fs.readFileSync(manifest, 'utf8'));
+    meta.report.library = true;
+    fs.writeFileSync(manifest, JSON.stringify(meta));
+    inspectArchive(backup, settings.workspaceRoot, target);
+    expect(fs.readFileSync(path.join(target, '应用数据', 'global-tools.db'), 'utf8')).toBe('legacy content');
+    fs.appendFileSync(path.join(backup, '工作区副本', '应用数据', 'global-tools.db'), 'changed');
+    expect(() => inspectArchive(backup, settings.workspaceRoot)).toThrow(/摘要/);
+  });
+
   it('restores verified copies without changing the active workspace and detects tampering', () => {
     const { project, projectId } = sample();
     const settings = readAppSettings();

@@ -36,10 +36,6 @@ export function getProjectDbPath(projectPath: string): string {
   return path.join(projectPath, 'project.db');
 }
 
-export function getGlobalToolsDbPath(): string {
-  return path.join(ensureDataRoot(), 'global-tools.db');
-}
-
 export function getProjectPath(projectId: string): string {
   if (!validProjectId(projectId.replace(/\.importing$/, ''))) throw new Error('无效的作品目录标识');
   return path.join(readAppSettings().projectRoot, projectId);

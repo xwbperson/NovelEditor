@@ -7,7 +7,6 @@ import { Workspace } from '../src/main/app/workspace';
 import { writeJson, readJson } from '../src/main/app/jsonFile';
 import { migrateProjectDb, PROJECT_SCHEMA_VERSION } from '../src/main/db/migrate';
 import { ProjectService } from '../src/main/services/ProjectService';
-import { CultivationLibraryService } from '../src/main/services/CultivationLibraryService';
 import { ChapterService } from '../src/main/services/ChapterService';
 import { VolumeService } from '../src/main/services/VolumeService';
 import { ProjectExportService } from '../src/main/services/ProjectExportService';
@@ -101,7 +100,7 @@ describe('workspace layout and persistence', () => {
 });
 
 describe.runIf(Boolean(process.versions.electron))('workspace and SQLite', () => {
-  it('keeps book, library, exported files, backups and trash isolated through real switches', async () => {
+  it('keeps book, legacy files, exported files, backups and trash isolated through real switches', async () => {
     writeJson(path.join(legacy, 'settings.json'), { projectRoot: root, autoBackupEnabled: true });
     const manager = getWorkspace();
     const initial = manager.start();
@@ -110,9 +109,9 @@ describe.runIf(Boolean(process.versions.electron))('workspace and SQLite', () =>
     const id = first.project.id;
     const volume = new VolumeService(books).create({ projectId: id, title: '第二卷' });
     new ChapterService(books).create({ projectId: id, volumeId: volume.id, title: '第二章' });
-    const library = new CultivationLibraryService();
-    library.update({ method: { ...library.create(), name: '听潮诀', tags: ['风'], users: [{ id: 'x', name: '林岚', stage: '入门' }] } });
-    expect(library.list({ query: '林岚', tag: '风' })).toHaveLength(1);
+    const legacyFile = path.join(initial.dataRoot, 'global-tools.db');
+    expect(fs.existsSync(legacyFile)).toBe(false);
+    fs.writeFileSync(legacyFile, 'preserve unchanged');
     const exporter = new ProjectExportService(books);
     expect(exporter.exportFullText(id).filePath).toContain(initial.defaultBackupExportRoot);
     const backup = await new AutoBackupService(exporter).run(id, 'dailyFirstSave');
@@ -120,11 +119,12 @@ describe.runIf(Boolean(process.versions.electron))('workspace and SQLite', () =>
     const other = manager.change(path.join(tmp, '复制'), 'copy');
     expect(books.open(id).volumes.map(v => v.chapters?.length)).toEqual([1, 1]);
     expect(books.list()[0]?.projectPath).toBe(path.join(other.projectRoot, id));
-    expect(library.list()[0]?.name).toBe('听潮诀');
+    expect(fs.readFileSync(path.join(other.dataRoot, 'global-tools.db'), 'utf8')).toBe('preserve unchanged');
     books.delete(id);
     expect(books.listTrash()).toHaveLength(1);
     manager.change(path.join(tmp, '空白'), 'new');
-    expect([books.list(), books.listTrash(), library.list()]).toEqual([[], [], []]);
+    expect([books.list(), books.listTrash()]).toEqual([[], []]);
+    expect(fs.existsSync(path.join(manager.settings().dataRoot, 'global-tools.db'))).toBe(false);
     manager.change(root, 'open');
     expect(books.list()[0]?.id).toBe(id);
     expect(books.listTrash()).toHaveLength(0);
@@ -133,7 +133,9 @@ describe.runIf(Boolean(process.versions.electron))('workspace and SQLite', () =>
   it('leaves the active workspace untouched if the selected database is invalid', () => {
     const current = workspace.start();
     const bad = new Workspace(path.join(tmp, 'second-profile'), path.join(tmp, 'bad')).start();
-    fs.writeFileSync(path.join(bad.dataRoot, 'global-tools.db'), 'broken');
+    fs.mkdirSync(path.join(bad.projectRoot, 'book-1'));
+    fs.writeFileSync(path.join(bad.projectRoot, 'book-1', 'project.db'), 'broken');
+    writeJson(path.join(bad.dataRoot, 'projects.json'), [{id:'book-1',projectPath:'book-1',createdAt:'a',updatedAt:'b'}]);
     expect(() => workspace.change(bad.workspaceRoot, 'open')).toThrow();
     expect(workspace.settings()).toEqual(current);
     expect(new Workspace(legacy, root).start()).toEqual(current);

@@ -17,7 +17,6 @@ import {
   ImportOutlined,
   PlusOutlined,
   SettingOutlined,
-  ToolOutlined,
   UnorderedListOutlined,
   AppstoreOutlined
 } from '@ant-design/icons';
@@ -198,13 +197,6 @@ export function ProjectListPage(): JSX.Element {
     }
   };
 
-  const openCultivationLibrary = async (): Promise<void> => {
-    const result = await window.novelWorkshop.app.openCultivationLibrary();
-    if (!result.ok) {
-      message.error(result.error.message);
-    }
-  };
-
   return (
     <main className="project-page">
       <aside className="shelf-sidebar">
@@ -229,10 +221,6 @@ export function ProjectListPage(): JSX.Element {
           <button type="button" aria-current={inbox ? 'page' : undefined} onClick={() => setInbox(true)}>
             <BulbOutlined />
             灵感收件箱
-          </button>
-          <button type="button" onClick={() => void openCultivationLibrary()}>
-            <ToolOutlined />
-            功法大全
           </button>
         </nav>
         <div className="sidebar-bottom">

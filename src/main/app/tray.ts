@@ -1,5 +1,4 @@
 import { app, BrowserWindow, Menu, nativeImage, Tray } from 'electron';
-import { openCultivationLibraryWindow } from './toolWindows';
 import { getTrayIconPath } from './resources';
 
 let appTray: Tray | undefined;
@@ -28,10 +27,6 @@ function createTrayMenu(mainWindow: BrowserWindow, requestQuit: () => void): Men
     {
       label: '显示小说工坊',
       click: () => showMainWindow(mainWindow)
-    },
-    {
-      label: '功法大全',
-      click: () => openCultivationLibraryWindow()
     },
     { type: 'separator' },
     {

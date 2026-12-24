@@ -108,7 +108,7 @@ export function WorkspacePanel({
       {tab === 'archive' ? (
         <div className="revision-panel">
           <p>
-            备份将复制作品、媒体、收件箱、共享库、偏好、回收站和工作区内的备份与导出文件。外部目录只记录地址，文件请另外保管。
+            备份将复制作品、媒体、收件箱、偏好、回收站和工作区内的备份与导出文件。外部目录只记录地址，文件请另外保管。
           </p>
           <Space wrap>
             {(Object.keys(labels) as (keyof typeof labels)[]).map((k) => (
@@ -139,7 +139,6 @@ export function WorkspacePanel({
                   '作品 ' + report.books.length + ' 本',
                   '媒体 ' + report.media + ' 份',
                   '收件箱 ' + report.inbox + ' 条',
-                  '共享库 ' + (report.library ? '已核对' : '未创建'),
                   '偏好 ' + (report.preferences ? '已核对' : '未创建')
                 ].map((s) => (
                   <b key={s}>{s}</b>
