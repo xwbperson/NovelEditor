@@ -1,3 +1,4 @@
+import { useCloseGuard } from '../features/workbench/useCloseGuard';
 import {useBackupStatus,localTime} from '../features/writing/useBackupStatus';
 import { WorkspacePanel } from '../features/recovery/WorkspacePanel';
 import { BulbOutlined } from '@ant-design/icons';
@@ -43,22 +44,9 @@ export function ProjectListPage(): JSX.Element {
   const [quick, setQuick] = useState(false);
   const { registry, flushSections } = useSaveScope();
   useQuickIdea(!inbox ? () => setQuick(true) : undefined);
-  useEffect(() => {
-    if (!inbox && !quick && !workspaceOpen) return;
-    return window.novelWorkshop.app.onCloseRequest(async () => {
-      await window.novelWorkshop.app.closeWorking();
-      const timer = setInterval(() => void window.novelWorkshop.app.closeWorking(), 1000);
-      try {
-        await flushSections();
-        await window.novelWorkshop.app.closeReady();
-      } catch (error) {
-        await window.novelWorkshop.app.closeCancelled();
-        message.error('灵感未保存，窗口已保留。' + (error as Error).message);
-      } finally {
-        clearInterval(timer);
-      }
-    });
-  }, [inbox, quick, workspaceOpen, flushSections, message]);
+  useCloseGuard(inbox || quick || workspaceOpen, flushSections, (error) => {
+    message.error('修改未保存，窗口已保留。' + (error instanceof Error ? error.message : '请重试'));
+  });
   const [profileOpen, setProfileOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<ProjectSummary>();
   const [savingProfile, setSavingProfile] = useState(false);

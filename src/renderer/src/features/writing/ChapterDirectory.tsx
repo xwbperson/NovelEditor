@@ -60,6 +60,7 @@ interface DirectoryProps {
   directoryEditMode: boolean;
   setDirectoryEditMode: (editing: boolean) => void;
   saveNow: () => Promise<void>;
+  selectChapter: (id: string) => Promise<void>;
   chapterNumberingMode: ChapterNumberingMode;
   setChapterNumberingMode: React.Dispatch<React.SetStateAction<ChapterNumberingMode>>;
   onCollapse: () => void;
@@ -70,6 +71,7 @@ export function ChapterDirectory({
   directoryEditMode,
   setDirectoryEditMode,
   saveNow,
+  selectChapter,
   chapterNumberingMode,
   setChapterNumberingMode,
   onCollapse,
@@ -88,7 +90,6 @@ export function ChapterDirectory({
   const splitVolumeAfterChapter = useWorkshopStore((state) => state.splitVolumeAfterChapter);
   const reorderDirectory = useWorkshopStore((state) => state.reorderDirectory);
   const createChapter = useWorkshopStore((state) => state.createChapter);
-  const selectChapter = useWorkshopStore((state) => state.selectChapter);
   const updateChapterTitle = useWorkshopStore((state) => state.updateChapterTitle);
   const deleteChapter = useWorkshopStore((state) => state.deleteChapter);
 
@@ -139,19 +140,6 @@ export function ChapterDirectory({
       return next;
     });
     requestAnimationFrame(() => tree.current?.scrollTo({ key: chapterTreeKey(chapterId), align: 'top' }));
-  };
-
-  const handleSelectChapter = async (chapterId: string): Promise<void> => {
-    if (chapterId === currentChapter?.id) {
-      return;
-    }
-
-    try {
-      await saveNow();
-      await selectChapter(chapterId);
-    } catch {
-      message.error({ key: chapterSaveMessage, content: '当前章节保存失败，已取消切换' });
-    }
   };
 
   const handleCreateChapter = async (): Promise<void> => {
@@ -887,7 +875,7 @@ export function ChapterDirectory({
               onSelect={(id) => {
                 setLookup('');
                 if (id === currentChapter?.id) reveal(id);
-                else void handleSelectChapter(id);
+                else void selectChapter(id);
               }}
             >
               <Input
@@ -936,7 +924,7 @@ export function ChapterDirectory({
               }
               const chapterId = keys[0] ? extractChapterId(keys[0]) : undefined;
               if (chapterId) {
-                void handleSelectChapter(chapterId);
+                void selectChapter(chapterId);
               }
             }}
           />

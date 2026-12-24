@@ -114,10 +114,9 @@ export function ChapterTabs({
   select: (id: string) => Promise<void>;
   flush: () => Promise<void>;
 }) {
-  const { chapters } = useStudio();
+  const { chapters, tabs, setTabs: set } = useStudio();
   const current = useWorkshopStore((s) => s.currentChapter?.id);
   const { message } = App.useApp();
-  const { tabs, setTabs: set } = useStudio();
   useEffect(() => {
     if (current) set((ids) => (ids.includes(current) ? ids : [...ids, current]));
   }, [current]);
@@ -128,13 +127,12 @@ export function ChapterTabs({
   }, [current, tabs]);
   const close = async (id: string) => {
     try {
-      await flush();
       if (id === current) {
         const other = active.find((c) => c.id !== id);
         if (!other) return;
         await select(other.id);
         if (useWorkshopStore.getState().currentChapter?.id !== other.id) return;
-      }
+      } else await flush();
       set((prev) => prev.filter((t) => t !== id));
     } catch {
       message.error({ key: chapterSaveMessage, content: '有未保存的修改，标签页已保留' });

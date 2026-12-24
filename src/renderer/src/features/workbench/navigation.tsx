@@ -15,7 +15,7 @@ import {
   ToolOutlined
 } from '@ant-design/icons';
 import type { WorkspaceView } from './layout';
-import type { Ref as PlotRef } from '@shared/types/plot';
+import { recordVisit, type Visit, type HistoryState } from './history';
 export const groups: [string, [WorkspaceView | 'safety' | 'library', string, React.ReactNode][]][] = [
   [
     '写作',
@@ -52,25 +52,10 @@ export const groups: [string, [WorkspaceView | 'safety' | 'library', string, Rea
   ]
 ];
 
-export function useNavigationHistory(
-  workspaceView: WorkspaceView,
-  visitId: string | undefined,
-  plotFocus?: PlotRef
-) {
-  type Visit = { view: WorkspaceView; id?: string; ref?: PlotRef };
-  const [visits, setVisits] = useState<{ items: Visit[]; index: number }>({ items: [], index: -1 });
+export function useNavigationHistory({ view, id, ref }: Visit) {
+  const [visits, setVisits] = useState<HistoryState>({ items: [], index: -1 });
   useEffect(() => {
-    if (workspaceView === 'writing' && !visitId) return;
-    setVisits((old) => {
-      const prev = old.items[old.index];
-      if (prev?.view === workspaceView && prev.id === visitId) return old;
-      const items = [
-        ...old.items.slice(0, old.index + 1),
-        { view: workspaceView, id: visitId, ref: plotFocus }
-      ].slice(-80);
-      return { items, index: items.length - 1 };
-    });
-  }, [workspaceView, visitId]);
-
+    setVisits((old) => recordVisit(old, { view, id, ref }));
+  }, [view, id, ref]);
   return { visits, setVisits };
 }
